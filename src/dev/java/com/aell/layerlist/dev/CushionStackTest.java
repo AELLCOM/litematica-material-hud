@@ -97,9 +97,27 @@ public final class CushionStackTest implements CovJob
     private double scalingWas = 1.0D;
     private int rangeWas = -1;
 
+    /** Режим {@code cushionxray}: только подготовка площадки и проверка «сквозь стену» (шаги 12–14). */
+    private final boolean wallOnly;
+
+    public CushionStackTest()
+    {
+        this(false);
+    }
+
+    public CushionStackTest(boolean wallOnly)
+    {
+        this.wallOnly = wallOnly;
+    }
+
     @Override
     public String name()
     {
+        if (this.wallOnly)
+        {
+            return "cushionxray (подсветка подушек и опор не видна сквозь стену без «сквозь блоки» Litematica)";
+        }
+
         return "cushionstack (подушка в одной клетке с опорой: Ctrl+B, подсветка, порядок Easy Place, издалека)";
     }
 
@@ -380,8 +398,46 @@ public final class CushionStackTest implements CovJob
                 shot(mc, "stack-ghost-close");
                 this.index = -1;
                 wait = 500L;
+
+                if (! this.wallOnly)
+                {
+                    this.stage += 3; // шаги стены — только в cushionxray: в общем ходе они сбивали Easy Place
+                }
             }
             case 12 ->
+            {
+                // Жалоба 02.12.2026: опоры под подушками светились сквозь стены. Стена между игроком и подушками:
+                // без «сквозь блоки» Litematica за ней не должно быть видно ни подушек, ни опор.
+                server.execute(() -> {
+                    command(server, fill(TARGET, -3, -1, -4, 22, 7, -4, "stone"));
+                    this.hover(server);
+                    command(server, tp(TARGET, 9.0D, 4.0D, -9.0D) + facing(TARGET, 9.0D, 0.0D, 4.0D));
+                });
+                fly(mc);
+                Configs.Visuals.SCHEMATIC_OVERLAY_RENDER_THROUGH.setBooleanValue(false);
+                wait = 1500L;
+            }
+            case 13 ->
+            {
+                fly(mc);
+                this.check("за стеной есть опоры под подушками для проверки", ! com.aell.layerlist.ghost.EntityOverlay.covered().isEmpty(),
+                        "опор нет");
+                CovOut.log(T + "стена: игрок " + mc.player.position() + " наклон " + mc.player.getXRot() + ", блок стены "
+                        + mc.level.getBlockState(TARGET.offset(9, 2, -4)) + ", опор " + com.aell.layerlist.ghost.EntityOverlay.covered().size());
+                shot(mc, "stack-wall");
+                Configs.Visuals.SCHEMATIC_OVERLAY_RENDER_THROUGH.setBooleanValue(true);
+                wait = 800L;
+            }
+            case 14 ->
+            {
+                shot(mc, "stack-wall-through");
+                Configs.Visuals.SCHEMATIC_OVERLAY_RENDER_THROUGH.setBooleanValue(false);
+                server.execute(() -> command(server, fill(TARGET, -3, -1, -4, 22, 7, -4, "air")));
+                server.execute(() -> command(server, tp(TARGET, 1.0D, 1.0D, -1.6D) + facing(TARGET, 1.0D, 0.0D, 0.5D)));
+                wait = 1000L;
+                this.stage = 1000; // дальше — default: конец
+            }
+            case 15 ->
             {
                 // Easy Place по голограмме подушки: сначала опора, потом подушка
                 if (this.easyPlace(mc, now, world, TARGET, false))
@@ -409,7 +465,7 @@ public final class CushionStackTest implements CovJob
                 server.execute(() -> command(server, tp(TARGET, 4.5D, 2.5D, -2.5D) + facing(TARGET, 4.5D, 0.0D, 2.0D)));
                 wait = 1500L;
             }
-            case 13 ->
+            case 16 ->
             {
                 shot(mc, "stack-built");
                 // Вторая площадка: подушки уже лежат (их положили раньше опоры), блока под ними нет
@@ -426,7 +482,7 @@ public final class CushionStackTest implements CovJob
                 });
                 wait = 8000L;
             }
-            case 14 ->
+            case 17 ->
             {
                 List<String> held = new ArrayList<>();
 
@@ -445,7 +501,7 @@ public final class CushionStackTest implements CovJob
                 this.index = -1;
                 wait = 500L;
             }
-            case 15 ->
+            case 18 ->
             {
                 if (this.easyPlace(mc, now, world, THROUGH, true))
                 {
@@ -483,7 +539,7 @@ public final class CushionStackTest implements CovJob
                 LayerCountManager.getInstance().markDirty();
                 wait = 6000L;
             }
-            case 16 ->
+            case 19 ->
             {
                 this.nearMarks = marks(TARGET);
                 this.nearRow = cushionsMissing();
@@ -498,12 +554,12 @@ public final class CushionStackTest implements CovJob
                         + String.format(Locale.ROOT, " facing %d %d %d", TARGET.getX() + 9, TARGET.getY(), TARGET.getZ() + 4)));
                 wait = 9000L;
             }
-            case 17 ->
+            case 20 ->
             {
                 LayerCountManager.getInstance().markDirty();
                 wait = 4000L;
             }
-            case 18 ->
+            case 21 ->
             {
                 int seen = mc.level.getEntitiesOfClass(Cushion.class, area(TARGET)).size();
                 boolean loaded = WorldUtils.isClientChunkLoaded(mc.level, TARGET.getX() >> 4, TARGET.getZ() >> 4);

@@ -173,6 +173,7 @@ public final class Coverage
                 case "entghost" -> JOBS.add(new EntityGhostShot());
                 case "cushion" -> JOBS.add(new CushionTest());
                 case "cushionstack" -> JOBS.add(new CushionStackTest());
+                case "cushionxray" -> JOBS.add(new CushionStackTest(true));
                 case "refuse" -> JOBS.add(new RefuseTest());
                 case "toggles" -> JOBS.add(new ToggleKeysTest());
                 case "longlines" -> JOBS.add(new LongLinesTest());
@@ -212,6 +213,7 @@ public final class Coverage
                 case "statuepose" -> JOBS.add(new StatuePoseTest());
                 case "bannerstock" -> JOBS.add(new BannerStockTest());
                 case "transferbox" -> JOBS.add(new TransferBoxTest());
+                case "barrel54" -> JOBS.add(new BarrelSizeTest());
                 case "s", "epfsupport" -> JOBS.add(new EpfSupportTest());
                 case "m", "settingsshot" -> JOBS.add(new SettingsShot());
                 case "l", "zonesshot" -> JOBS.add(new ZonesShot());

@@ -1,5 +1,27 @@
 # Changelog
 
+## 1.0.44+26.3 — 02.12.2026
+
+**RU**
+
+- fix — **Вылет игры с новой Litematica (0.29.2).** В новой Litematica ширина рамок подсветки схемы хранится в другом виде, и мод падал при первой же отрисовке мира, если рядом была недостающая сущность схемы (подушка, стойка, рамка). Теперь ширина читается так, что работает и со старыми, и с новыми версиями Litematica.
+- fix — **Подсветка опор под подушками была видна сквозь стены.** Синий контур недостающего блока под подушкой рисовался поверх всего, даже когда в Litematica выключено «сквозь блоки», — его было видно через стены и пол. Теперь он, как и остальная подсветка, виден сквозь блоки только с этой настройкой.
+
+**EN**
+
+- fix — **Game crash with the new Litematica (0.29.2).** The new Litematica stores the schematic outline width differently, and the mod crashed on the first frame of the world whenever a missing schematic entity (cushion, armor stand, item frame) was nearby. The width is now read in a way that works with both old and new Litematica versions.
+- fix — **The highlight of supports under cushions showed through walls.** The blue outline of a missing block under a cushion was drawn on top of everything, even with Litematica's "render through blocks" off, so it was visible through walls and floors. Now, like the rest of the highlight, it shows through blocks only with that setting on.
+
+## 1.0.43+26.3 — 01.12.2026
+
+**RU**
+
+- fix — **Бочки с окном на 54 ячейки не запоминались.** На некоторых серверах бочка размером с двойной сундук (54 ячейки). Мод ждал обычные 27 ячеек, такое окно пропускал, и бочка не попадала ни в «В сундуках», ни в «С учётом склада», ни в поиск по хранилищам — находились только бочки с рамками, через сами рамки. Теперь бочка и одинарный сундук запоминаются и с окном на 27, и с окном на 6 рядов (54 ячейки) — по всем ячейкам окна, которое открылось. Другие окна, которые открываются после клика по сундуку, например меню плагинов, по-прежнему не записываются.
+
+**EN**
+
+- fix — **Barrels that open as a 54-slot window were not remembered.** Some servers make barrels as big as a double chest (54 slots). The mod expected the vanilla 27 slots, skipped such a window, and the barrel never got into "In chests", "Count storage" or the storage search — only barrels with item frames on them were found, through the frames. A barrel or a single chest is now remembered with both a 27-slot and a 6-row (54-slot) window, counting every slot of the window that actually opened. Other windows that open after a click on a chest, like plugin menus, are still ignored.
+
 ## 1.0.42+26.3 — 27.11.2026
 
 **RU**
