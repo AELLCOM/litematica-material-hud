@@ -3,6 +3,28 @@
 English release notes as published on [Modrinth](https://modrinth.com/mod/material-hud/changelog), newest first.
 The original Russian notes are in [CHANGELOG.ru.md](CHANGELOG.ru.md).
 
+## 1.0.44 — 2026-12-02
+
+Minecraft 26.3, 26.2, 1.21.11
+
+#### Fixed
+- fix — **Game crash with the new Litematica (0.28.9).** The new Litematica stores the schematic outline width differently, and the mod crashed on the first frame of the world whenever a missing schematic entity (armor stand, item frame) was nearby. The width is now read in a way that works with both old and new Litematica versions.
+
+#### 📦 You need
+
+Minecraft 26.2 · Fabric Loader · Fabric API · malilib · Litematica · Java 25 · Syncmatica — optional · Voxy — optional · Chest Tracker — optional
+
+## 1.0.43 — 2026-12-01
+
+Minecraft 26.3, 26.2, 1.21.11
+
+#### Fixed
+- fix — **Barrels that open as a 54-slot window were not remembered.** Some servers make barrels as big as a double chest (54 slots). The mod expected the vanilla 27 slots, skipped such a window, and the barrel never got into "In chests", "Count storage" or the storage search — only barrels with item frames on them were found, through the frames. A barrel or a single chest is now remembered with both a 27-slot and a 6-row (54-slot) window, counting every slot of the window that actually opened. Other windows that open after a click on a chest, like plugin menus, are still ignored.
+
+#### 📦 You need
+
+Minecraft 26.2 · Fabric Loader · Fabric API · malilib · Litematica · Java 25 · Syncmatica — optional · Voxy — optional · Chest Tracker — optional
+
 ## 1.0.42 — 2026-11-27
 
 Minecraft 26.3, 26.2, 1.21.11
