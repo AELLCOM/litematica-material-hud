@@ -166,6 +166,7 @@ public final class Coverage
                 case "statuepose" -> JOBS.add(new StatuePoseTest());
                 case "bannerstock" -> JOBS.add(new BannerStockTest());
                 case "transferbox" -> JOBS.add(new TransferBoxTest());
+                case "barrel54" -> JOBS.add(new BarrelSizeTest());
                 case "selworld" -> JOBS.add(new SelWorldTest());
                 case "selperf" -> JOBS.add(new SelPerfTest());
                 case "selslice" -> JOBS.add(new SelSliceTest());

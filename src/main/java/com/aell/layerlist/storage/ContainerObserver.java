@@ -13,6 +13,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.world.Container;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.level.block.BarrelBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.ChestBlock;
@@ -273,7 +274,35 @@ public class ContainerObserver
         }
 
         int expected = StorageIndex.expectedContainerSize(mc, storage);
+        int opened = menu.slots.size() - 36;
 
-        return expected > 0 && menu.slots.size() == expected + 36 ? expected : 0;
+        if (expected <= 0)
+        {
+            return 0;
+        }
+
+        if (opened == expected)
+        {
+            return expected;
+        }
+
+        // Серверы с плагинами растягивают бочку и одинарный сундук до шести рядов (жалоба 30.11.2026):
+        // своё окно бочки на 54 ячейки — то же стандартное меню, что у двойного сундука
+        Block block = mc.level.getBlockState(storage).getBlock();
+        boolean resizable = block instanceof BarrelBlock || (block instanceof ChestBlock && expected == 27);
+
+        return resizable && opened == 54 && isMenuType(menu, MenuType.GENERIC_9x6) ? opened : 0;
+    }
+
+    private static boolean isMenuType(AbstractContainerMenu menu, MenuType<?> type)
+    {
+        try
+        {
+            return menu.getType() == type;
+        }
+        catch (RuntimeException e)
+        {
+            return false;
+        }
     }
 }

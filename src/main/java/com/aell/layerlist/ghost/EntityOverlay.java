@@ -33,6 +33,70 @@ public final class EntityOverlay
     /** Дальше подсветка не нужна: голограмму сущности на таком расстоянии игра уже не рисует. */
     private static final double RANGE = 64.0D;
 
+    /**
+     * Ширина рамок схемы из настроек Litematica. Тип настройки менялся: до 0.29.1 — {@code ConfigDouble},
+     * с 0.29.2 — {@code ConfigFloat} (краш 02.12.2026: прямая ссылка на поле со старым типом — NoSuchFieldError
+     * при первом кадре). Поле и метод ищутся по имени один раз, тип не важен; не нашлись — ширина по умолчанию.
+     */
+    private static final OutlineWidth WIDTH = new OutlineWidth("SCHEMATIC_OVERLAY_OUTLINE_WIDTH");
+    private static final OutlineWidth WIDTH_THROUGH = new OutlineWidth("SCHEMATIC_OVERLAY_OUTLINE_WIDTH_THROUGH");
+
+    private static final class OutlineWidth
+    {
+        private static final float FALLBACK = 2.0F;
+
+        private final String field;
+        private boolean resolved;
+        private Object config;
+        private java.lang.reflect.Method getter;
+
+        OutlineWidth(String field)
+        {
+            this.field = field;
+        }
+
+        float get()
+        {
+            if (! this.resolved)
+            {
+                this.resolved = true;
+
+                try
+                {
+                    this.config = Configs.Visuals.class.getField(this.field).get(null);
+                    Class<?> type = this.config.getClass();
+
+                    try
+                    {
+                        this.getter = type.getMethod("getFloatValue");
+                    }
+                    catch (NoSuchMethodException e)
+                    {
+                        this.getter = type.getMethod("getDoubleValue");
+                    }
+                }
+                catch (ReflectiveOperationException | RuntimeException e)
+                {
+                    this.getter = null;
+                }
+            }
+
+            if (this.getter == null)
+            {
+                return FALLBACK;
+            }
+
+            try
+            {
+                return ((Number) this.getter.invoke(this.config)).floatValue();
+            }
+            catch (ReflectiveOperationException | RuntimeException e)
+            {
+                return FALLBACK;
+            }
+        }
+    }
+
     private static List<AABB> boxes = List.of();
     /** Недостающие блоки под подушками: голограмма подушки закрывает их собой — рисуются поверх неё. */
     private static List<AABB> covered = List.of();
@@ -152,8 +216,7 @@ public final class EntityOverlay
             return;
         }
 
-        float width = (float) (through ? Configs.Visuals.SCHEMATIC_OVERLAY_OUTLINE_WIDTH_THROUGH.getDoubleValue()
-                : Configs.Visuals.SCHEMATIC_OVERLAY_OUTLINE_WIDTH.getDoubleValue());
+        float width = through ? WIDTH_THROUGH.get() : WIDTH.get();
         GizmoStyle style = outlines && sides ? GizmoStyle.strokeAndFill(line, width, color)
                 : outlines ? GizmoStyle.stroke(line, width) : GizmoStyle.fill(color);
 
@@ -167,10 +230,17 @@ public final class EntityOverlay
             }
         }
 
-        // Опоры под подушками — всегда поверх: иначе их не видно сквозь голограмму подушки
+        // Опоры под подушками. Поверх всего — только с «сквозь блоки» Litematica, как и всё остальное: иначе их было
+        // видно через стены (жалоба 02.12.2026). Без него контур чуть шире опоры, чтобы его не прятала голограмма подушки.
         for (AABB box : covered)
         {
-            Gizmos.cuboid(box.inflate(0.005D), GizmoStyle.strokeAndFill(line, Math.max(width, 2.0F), color)).setAlwaysOnTop();
+            GizmoProperties gizmo = Gizmos.cuboid(box.inflate(through ? 0.005D : 0.02D),
+                    GizmoStyle.strokeAndFill(line, Math.max(width, 2.0F), color));
+
+            if (through)
+            {
+                gizmo.setAlwaysOnTop();
+            }
         }
     }
 }
