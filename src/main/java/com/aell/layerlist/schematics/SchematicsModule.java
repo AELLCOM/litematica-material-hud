@@ -1,5 +1,6 @@
 package com.aell.layerlist.schematics;
 
+import com.aell.layerlist.schematics.area.MapColors;
 import com.aell.layerlist.schematics.gui.GuiSchematics;
 import com.aell.layerlist.schematics.gui.PlacementHud;
 import com.aell.layerlist.schematics.gui.SelectionHud;
@@ -63,6 +64,9 @@ public final class SchematicsModule
 
         // F3+T и смена графики: иконки выгрузок нарисованы старыми текстурами
         InvalidateRenderStateCallback.EVENT.register(ItemIcons::clearCache);
+
+        // То же для цветов 2D-карты «Выделения»: они посчитаны по прежним моделям и текстурам
+        InvalidateRenderStateCallback.EVENT.register(MapColors::clear);
 
         // Замены блоков «Материалов» (0.0.27): страховочный опрос схем размещений, если миксин чтения файла не встал
         BlockReplacements.register();

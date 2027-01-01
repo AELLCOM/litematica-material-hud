@@ -106,6 +106,12 @@ final class ThumbCache
         return null;
     }
 
+    /** Миниатюру, которую не из чего было нарисовать, снова можно просить. */
+    void retry(SchematicEntry entry)
+    {
+        this.failed.remove(entry);
+    }
+
     /** Освободить все текстуры и забыть очередь; поздние результаты фона будут выброшены. */
     void release()
     {

@@ -9,13 +9,19 @@ import fi.dy.masa.litematica.util.EntityUtils;
 import fi.dy.masa.litematica.util.PositionUtils;
 import fi.dy.masa.litematica.world.WorldSchematic;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
@@ -30,6 +36,7 @@ import net.minecraft.world.entity.vehicle.minecart.MinecartCommandBlock;
 import net.minecraft.world.entity.vehicle.minecart.MinecartSpawner;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.enchantment.ItemEnchantments;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Mirror;
 import net.minecraft.world.level.block.Rotation;
@@ -53,6 +60,9 @@ public final class SchematicEntities
 {
     private SchematicEntities() {}
 
+    /** Квадрат расстояния, ближе которого две голограммы считаются стоящими в одной точке. */
+    private static final double SAME_SPOT = 1.0E-8D;
+
     /** Какие сущности учитываем. Мобы, узлы поводка и прочее предметом не ставятся. */
     public enum Kind
     {
@@ -65,9 +75,17 @@ public final class SchematicEntities
         OK, MISSING, MISMATCH
     }
 
-    /** Сущность схемы в мировых координатах. */
-    public record Wanted(Kind kind, EntityType<?> type, Vec3 pos, List<ItemStack> items)
+    /**
+     * Сущность схемы в мировых координатах. {@code twin} — какая она по счёту среди сущностей того же типа ровно в
+     * этой точке того же размещения (вагонетки на одном рельсе, две стойки друг в друге): у каждой своя настоящая.
+     */
+    public record Wanted(Kind kind, EntityType<?> type, Vec3 pos, List<ItemStack> items, int twin)
     {
+        public Wanted(Kind kind, EntityType<?> type, Vec3 pos, List<ItemStack> items)
+        {
+            this(kind, type, pos, items, 0);
+        }
+
         public BlockPos blockPos()
         {
             return BlockPos.containing(this.pos);
@@ -88,6 +106,9 @@ public final class SchematicEntities
      * Открыта для таблицы материалов файла схемы (вкладка «Схемы»): там размещения нет, а правила те же.
      */
     public record Spec(Kind kind, EntityType<?> type, Vec3 posVec, List<ItemStack> items) {}
+
+    /** Тип и точка — по ним считаются {@link Wanted#twin()}. */
+    private record Spot(EntityType<?> type, Vec3 pos) {}
 
     /** Ключ — список сущностей региона в схеме: он живёт, пока схема загружена. */
     private static final Map<List<LitematicaSchematic.EntityInfo>, List<Spec>> SPECS = new IdentityHashMap<>();
@@ -197,6 +218,8 @@ public final class SchematicEntities
             BlockPos origin = placement.getOrigin();
             Mirror mainMirror = placement.getMirror();
             Rotation mainRotation = placement.getRotation();
+            // Свой на размещение: два наложенных друг на друга размещения по-прежнему просят одну сущность
+            Map<Spot, Integer> twins = new HashMap<>();
 
             SubRegionPlacement.RequiredEnabled required = only == null
                     ? SubRegionPlacement.RequiredEnabled.PLACEMENT_ENABLED : SubRegionPlacement.RequiredEnabled.ANY;
@@ -221,7 +244,10 @@ public final class SchematicEntities
                     Vec3 pos = PositionUtils.getTransformedPosition(spec.posVec(), mainMirror, mainRotation);
                     pos = PositionUtils.getTransformedPosition(pos, sub.getMirror(), sub.getRotation());
 
-                    out.add(new Wanted(spec.kind(), spec.type(), pos.add(offX, offY, offZ), spec.items()));
+                    Vec3 world = pos.add(offX, offY, offZ);
+                    int twin = twins.merge(new Spot(spec.type(), world), 1, Integer::sum) - 1;
+
+                    out.add(new Wanted(spec.kind(), spec.type(), world, spec.items(), twin));
                 }
             }
         }
@@ -280,21 +306,17 @@ public final class SchematicEntities
         return specs;
     }
 
-    /** Последняя сверка сущности, сделанная, пока она была в радиусе сущностей клиента. */
-    private record Seen(Object dimension, EntityType<?> type, Vec3 pos) {}
-
-    private static final Map<Seen, List<Status>> VERDICTS = new java.util.HashMap<>();
-
-    public static void forget()
-    {
-        VERDICTS.clear();
-    }
-
     /**
-     * Статусы предметов сущности схемы — или {@code null}, если сказать нечего. В радиусе, где сервер присылает
-     * сущности ({@link EntityReach}), — сверка с миром: по голограмме, без неё — по типу и месту. Дальше него
-     * сущностей у клиента нет вовсе, и «рядом пусто» там ничего не значит: отдаём последнюю сверку, сделанную
-     * вблизи, а если её не было — {@code null} (не «не хватает»: так же, как в незагруженном чанке).
+     * Статусы предметов сущности схемы — или {@code null}, если мира нет. Сверка с миром — по голограмме, без неё —
+     * по типу и месту. Найденная в мире сущность — факт на любом расстоянии. «На месте пусто» — факт только в
+     * радиусе, где сервер присылает сущности ({@link EntityReach}): дальше него сущностей у клиента нет вовсе, и
+     * там отдаём последнюю сверку, сделанную вблизи ({@link EntityMemory}, переживает перезаход).
+     *
+     * <p>Сущность, которую клиент ещё не видел, — «не хватает» (06.12.2026). Раньше про неё не говорилось ничего,
+     * и на сервере, где радиус сущностей без видимых соседей того же типа считается в 12 блоков, подушки и
+     * вагонетки новой стройки не попадали ни в HUD, ни в таблицу, ни в подсветку голограммы, пока игрок не подойдёт
+     * к каждой вплотную. Поставленная сущность сверяется в момент установки (игрок рядом) и запоминается —
+     * издалека она по-прежнему не «пропущена» (жалоба 16.11.2026).
      */
     public static @Nullable List<Status> verdict(net.minecraft.client.Minecraft mc, @Nullable WorldSchematic world, Wanted wanted)
     {
@@ -303,24 +325,41 @@ public final class SchematicEntities
             return null;
         }
 
-        Seen key = new Seen(mc.level.dimension(), wanted.type(), wanted.pos());
-
-        if (! EntityReach.known(mc, wanted.type(), wanted.pos()))
-        {
-            return VERDICTS.get(key);
-        }
-
+        // «Пусто» — факт, только когда чанк клиента загружен: сразу после входа или телепорта игрок уже «в радиусе»,
+        // а чанка с его сущностями у клиента ещё нет
+        boolean known = EntityReach.known(mc, wanted.type(), wanted.pos())
+                && fi.dy.masa.litematica.util.WorldUtils.isClientChunkLoaded(mc.level,
+                        net.minecraft.util.Mth.floor(wanted.pos().x) >> 4, net.minecraft.util.Mth.floor(wanted.pos().z) >> 4);
         Entity ghost = ghost(world, wanted);
-        List<Status> statuses = (ghost != null ? match(mc.level, ghost) : matchApprox(mc.level, wanted)).statuses();
+        Match match = ghost != null ? match(mc.level, ghost) : matchApprox(mc.level, wanted);
+        List<Status> statuses = match.statuses();
 
-        if (VERDICTS.size() > 16384)
+        if (known || match.real() != null)
         {
-            VERDICTS.clear();
+            // Голограмма могла отстать от схемы (чанк мира схемы перестраивается): такая сверка — не про эту сущность
+            if (statuses.size() == wanted.items().size())
+            {
+                // Без голограммы сверяются только тип и место: «нашлась» — ответ приблизительный (цвет, поворот и
+                // содержимое не сверены), точную запись он не затирает. «Не нашлась» — точно и без голограммы
+                EntityMemory.put(mc, wanted, statuses, ghost != null || match.real() == null);
+            }
+
+            return statuses;
         }
 
-        VERDICTS.put(key, statuses);
+        return counted(mc, wanted);
+    }
 
-        return statuses;
+    /**
+     * Сущность, с которой сейчас свериться нельзя (дальше радиуса сущностей сервера, чанка у клиента нет или это
+     * снимок Bobby без сущностей): последняя сверка вблизи, без неё — «не хватает». То же правило, что у блоков
+     * чанка без кэша проверки.
+     */
+    public static List<Status> counted(net.minecraft.client.Minecraft mc, Wanted wanted)
+    {
+        List<Status> seen = EntityMemory.get(mc, wanted);
+
+        return seen != null ? seen : all(wanted.items().size(), Status.MISSING);
     }
 
     /**
@@ -339,6 +378,23 @@ public final class SchematicEntities
         return kind != null && com.aell.layerlist.ghost.InventoryGhosts.hidesItems(items(ghost, kind));
     }
 
+    /**
+     * Party: сущность схемы закреплена за другим участником — её голограмму не показывать, не подсвечивать и не
+     * ставить ({@link com.aell.layerlist.ghost.PartyGhosts}). Клетка и предмет — те же, что у счёта.
+     */
+    public static boolean hiddenByParty(Entity ghost)
+    {
+        if (! com.aell.layerlist.ghost.PartyGhosts.active())
+        {
+            return false;
+        }
+
+        Kind kind = kind(ghost);
+
+        return kind != null && com.aell.layerlist.ghost.PartyGhosts.hidesEntity(items(ghost, kind),
+                BlockPos.containing(ghost.position()));
+    }
+
     /** Голограмма этой сущности в мире схемы — с точными поворотом, цветом и содержимым. */
     public static @Nullable Entity ghost(@Nullable WorldSchematic world, Wanted wanted)
     {
@@ -349,6 +405,7 @@ public final class SchematicEntities
 
         Entity best = null;
         double bestDistance = 1.0D;
+        List<Entity> same = new ArrayList<>();
 
         for (Entity entity : world.getEntities((Entity) null, new AABB(wanted.pos(), wanted.pos()).inflate(1.0D),
                 entity -> entity.getType() == wanted.type()))
@@ -362,11 +419,23 @@ public final class SchematicEntities
 
             double distance = entity.position().distanceToSqr(wanted.pos());
 
+            if (distance < SAME_SPOT)
+            {
+                same.add(entity);
+            }
+
             if (distance < bestDistance)
             {
                 best = entity;
                 bestDistance = distance;
             }
+        }
+
+        // Несколько голограмм в одной точке — каждой сущности схемы своя
+        if (same.size() > 1)
+        {
+            same.sort(Comparator.comparingInt(Entity::getId));
+            return same.get(Math.min(wanted.twin(), same.size() - 1));
         }
 
         return best;
@@ -379,6 +448,8 @@ public final class SchematicEntities
     public static Match matchApprox(Level world, Wanted wanted)
     {
         Vec3 at = wanted.pos();
+        // Второй в той же точке нужна вторая найденная
+        int skip = wanted.twin();
 
         for (Entity entity : world.getEntities((Entity) null, new AABB(at, at).inflate(0.75D),
                 entity -> entity.getType() == wanted.type() && ! entity.isRemoved()))
@@ -387,7 +458,7 @@ public final class SchematicEntities
             double dx = pos.x - at.x;
             double dz = pos.z - at.z;
 
-            if (dx * dx + dz * dz <= 0.6D * 0.6D && Math.abs(pos.y - at.y) <= 0.75D)
+            if (dx * dx + dz * dz <= 0.6D * 0.6D && Math.abs(pos.y - at.y) <= 0.75D && skip-- <= 0)
             {
                 return new Match(entity, all(wanted.items().size(), Status.OK));
             }
@@ -437,7 +508,7 @@ public final class SchematicEntities
                     {
                         statuses.set(1, Status.MISSING);
                     }
-                    else if (! ItemData.same(have.getItem(), want.getItem())
+                    else if (! sameContent(have.getItem(), want.getItem())
                             || have.getRotation() != want.getRotation())
                     {
                         statuses.set(1, Status.MISMATCH);
@@ -464,6 +535,24 @@ public final class SchematicEntities
         return new Match(real, statuses);
     }
 
+    /**
+     * Тот ли предмет в рамке: кроме узоров и черепков — ещё номер карты, зелье и чары. Иначе стена из карт собиралась бы
+     * из первых попавшихся и считалась готовой.
+     */
+    public static boolean sameContent(ItemStack stack, ItemStack wanted)
+    {
+        return ItemData.same(stack, wanted)
+                && java.util.Objects.equals(stack.get(DataComponents.MAP_ID), wanted.get(DataComponents.MAP_ID))
+                && java.util.Objects.equals(stack.get(DataComponents.POTION_CONTENTS), wanted.get(DataComponents.POTION_CONTENTS))
+                && java.util.Objects.equals(enchantments(stack), enchantments(wanted));
+    }
+
+    private static List<ItemEnchantments> enchantments(ItemStack stack)
+    {
+        return List.of(stack.getOrDefault(DataComponents.ENCHANTMENTS, ItemEnchantments.EMPTY),
+                stack.getOrDefault(DataComponents.STORED_ENCHANTMENTS, ItemEnchantments.EMPTY));
+    }
+
     /** Поворот стойки для брони, как его даёт предмет: шаг 45°. */
     public static int standYaw(float yaw)
     {
@@ -475,52 +564,128 @@ public final class SchematicEntities
      * картина) — на той же клетке той же гранью; подушка — ровно на месте: она не падает
      * и не сдвигается, и на краю котла вместо его дна это уже не она; остальные — рядом:
      * стойка падает на плиту, вагонетка садится на рельс, точного совпадения ждать нельзя.
+     * Одна настоящая сущность достаётся только одной голограмме ({@link #share}).
      */
     private static @Nullable Entity findReal(Level world, Entity reference, Kind kind)
     {
-        Vec3 at = reference.position();
-        Entity best = null;
-        double bestDistance = Double.MAX_VALUE;
-        double across = kind == Kind.CUSHION ? 0.05D : 0.35D;
-        double up = kind == Kind.CUSHION ? 0.05D : 0.75D;
-
-        for (Entity entity : world.getEntities((Entity) null, reference.getBoundingBox().inflate(0.75D),
-                entity -> entity.getType() == reference.getType() && ! entity.isRemoved()))
+        if (kind == Kind.ITEM_FRAME || kind == Kind.PAINTING)
         {
-            if (kind == Kind.ITEM_FRAME || kind == Kind.PAINTING)
+            var want = (net.minecraft.world.entity.decoration.HangingEntity) reference;
+
+            for (Entity entity : world.getEntities((Entity) null, reference.getBoundingBox().inflate(0.75D),
+                    entity -> entity.getType() == reference.getType() && ! entity.isRemoved()))
             {
-                var want = (net.minecraft.world.entity.decoration.HangingEntity) reference;
                 var have = (net.minecraft.world.entity.decoration.HangingEntity) entity;
 
-                if (have.getDirection() != want.getDirection()
-                        || have.getBoundingBox().getCenter().distanceToSqr(want.getBoundingBox().getCenter()) > 0.01D)
+                if (have.getDirection() == want.getDirection()
+                        && have.getBoundingBox().getCenter().distanceToSqr(want.getBoundingBox().getCenter()) <= 0.01D)
+                {
+                    return entity;
+                }
+            }
+
+            return null;
+        }
+
+        List<Entity> near = fitting(world, reference, kind);
+
+        return near.isEmpty() ? null : share(world, reference, kind, near);
+    }
+
+    /** Сущности того же типа в {@code level}, что годятся в пару к {@code around} по месту. */
+    private static List<Entity> fitting(Level level, Entity around, Kind kind)
+    {
+        return level.getEntities((Entity) null, around.getBoundingBox().inflate(0.75D),
+                entity -> entity.getType() == around.getType() && ! entity.isRemoved() && fits(around, entity, kind));
+    }
+
+    private static boolean fits(Entity a, Entity b, Kind kind)
+    {
+        double across = kind == Kind.CUSHION ? 0.05D : 0.35D;
+        double up = kind == Kind.CUSHION ? 0.05D : 0.75D;
+        double dx = a.getX() - b.getX();
+        double dz = a.getZ() - b.getZ();
+
+        return dx * dx + dz * dz <= across * across && Math.abs(a.getY() - b.getY()) <= up;
+    }
+
+    private record Pair(Entity ghost, Entity real, boolean turned, double distance) {}
+
+    /**
+     * Настоящие сущности, поделённые между соседними голограммами один к одному: без этого одна поставленная стойка
+     * закрывала все, что стоят в схеме вплотную. Берутся все связанные соседством голограммы и сущности, поэтому
+     * раздел один и тот же, с какой из голограмм ни начни: сначала пары с совпавшим поворотом стойки, потом ближние.
+     */
+    private static @Nullable Entity share(Level world, Entity reference, Kind kind, List<Entity> near)
+    {
+        Level schematic = reference.level();
+        List<Entity> ghosts = new ArrayList<>();
+        List<Entity> reals = new ArrayList<>();
+        ghosts.add(reference);
+
+        for (int i = 0; i < ghosts.size(); ++i)
+        {
+            for (Entity real : i == 0 ? near : fitting(world, ghosts.get(i), kind))
+            {
+                if (reals.contains(real))
                 {
                     continue;
                 }
 
-                return entity;
+                reals.add(real);
+
+                for (Entity ghost : fitting(schematic, real, kind))
+                {
+                    if (! ghosts.contains(ghost))
+                    {
+                        ghosts.add(ghost);
+                    }
+                }
             }
+        }
 
-            Vec3 pos = entity.position();
-            double dx = pos.x - at.x;
-            double dz = pos.z - at.z;
-            double dy = Math.abs(pos.y - at.y);
+        if (ghosts.size() == 1)
+        {
+            return Collections.min(near, Comparator.comparingDouble(real -> real.position().distanceToSqr(reference.position())));
+        }
 
-            if (dx * dx + dz * dz > across * across || dy > up)
+        List<Pair> pairs = new ArrayList<>();
+
+        for (Entity ghost : ghosts)
+        {
+            for (Entity real : reals)
+            {
+                if (fits(ghost, real, kind))
+                {
+                    boolean turned = kind == Kind.ARMOR_STAND && standYaw(real.getYRot()) != standYaw(ghost.getYRot());
+                    pairs.add(new Pair(ghost, real, turned, real.position().distanceToSqr(ghost.position())));
+                }
+            }
+        }
+
+        pairs.sort(Comparator.comparing(Pair::turned).thenComparingDouble(Pair::distance)
+                .thenComparingInt(pair -> pair.ghost().getId()).thenComparingInt(pair -> pair.real().getId()));
+        // Два набора: id голограмм и настоящих сущностей из разных миров совпадают, а равенство у них по id
+        Set<Entity> paired = new HashSet<>();
+        Set<Entity> taken = new HashSet<>();
+
+        for (Pair pair : pairs)
+        {
+            if (paired.contains(pair.ghost()) || taken.contains(pair.real()))
             {
                 continue;
             }
 
-            double distance = pos.distanceToSqr(at);
-
-            if (distance < bestDistance)
+            if (pair.ghost() == reference)
             {
-                best = entity;
-                bestDistance = distance;
+                return pair.real();
             }
+
+            paired.add(pair.ghost());
+            taken.add(pair.real());
         }
 
-        return best;
+        return null;
     }
 
     private static List<Status> all(int size, Status status)

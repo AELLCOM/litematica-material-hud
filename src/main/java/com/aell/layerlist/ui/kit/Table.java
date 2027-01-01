@@ -317,6 +317,12 @@ public final class Table<T> extends Widget
         this.body.setSelected(item);
     }
 
+    /** Вернуть выбор после обновления строк без прокрутки к нему ({@link ScrollList#restoreSelected}). */
+    public void restoreSelected(@Nullable T item)
+    {
+        this.body.restoreSelected(item);
+    }
+
     public int sortColumn()
     {
         return this.sortColumn;
@@ -524,7 +530,8 @@ public final class Table<T> extends Widget
 
             int cx = column.layoutX;
             int cw = column.layoutW;
-            boolean overCell = Paint.hit(mouseX, mouseY, cx, y, cw, h);
+            // hovered — уже с учётом краёв таблицы: спрятанная под шапкой часть строки подсказок не даёт
+            boolean overCell = hovered && Paint.hit(mouseX, mouseY, cx, y, cw, h);
 
             if (column.cell != null)
             {

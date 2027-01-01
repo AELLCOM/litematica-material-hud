@@ -84,6 +84,9 @@ public final class Model
 
         public boolean child;
 
+        /** Пунктирная рамка вокруг строки: выделяет новую или особую опцию, рисуется всегда. */
+        public boolean dashed;
+
         /** Кнопка строки-действия: 0 — обычная (рамка акцента), 1 — главная (приглушённая заливка), 2 — опасная. */
         public int actionStyle;
         /** Своя надпись на кнопке строки-действия (ключ перевода); {@code null} — «Открыть». */
@@ -261,6 +264,14 @@ public final class Model
         public Option child()
         {
             this.child = true;
+
+            return this;
+        }
+
+        /** Обвести строку пунктиром цвета акцента. */
+        public Option dashed()
+        {
+            this.dashed = true;
 
             return this;
         }

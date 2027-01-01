@@ -96,6 +96,12 @@ public final class StateFix
     {
         Fix base = plan(schematic, world);
 
+        // Двойная плита воду не держит, а в Незере она испаряется: ведро опустело бы зря. Остальная доводка — как обычно
+        if (base != null && base.id().equals("waterlog") && ! IceWater.takesWater(level, pos, world))
+        {
+            base = plan(schematic.setValue(BlockStateProperties.WATERLOGGED, world.getValue(BlockStateProperties.WATERLOGGED)), world);
+        }
+
         if (base != null)
         {
             // Мотыга и лопата работают только при воздухе над клеткой — знать это можно

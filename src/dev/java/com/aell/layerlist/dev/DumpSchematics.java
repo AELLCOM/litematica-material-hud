@@ -167,6 +167,8 @@ public final class DumpSchematics implements CovJob
     private final KPerf perf = new KPerf(this);
     private final KTrash trash = new KTrash(this);
     private final KDeselect deselect = new KDeselect(this);
+    /** 24.12.2026: исправления экрана «Схемы» по ревью ({@code LL_K_ONLY=review}). */
+    private final KReview review = new KReview(this);
     private final KHotkey hotkey = new KHotkey(this);
     private final KPoster poster = new KPoster(this);
     private final KQuality quality = new KQuality(this);
@@ -326,6 +328,7 @@ public final class DumpSchematics implements CovJob
             this.replace.cleanup();
             this.edit.cleanup();
             this.hotkey.cleanup();
+            this.review.cleanup();
             this.deselect.cleanup();
             this.trash.cleanup();
             this.naming.cleanup();
@@ -1148,6 +1151,16 @@ public final class DumpSchematics implements CovJob
             steps.add(new Step("окно тура ванильного стиля", 8_000L, this.tourWindow()));
             steps.addAll(this.vanillaTour.steps(""));
             steps.add(new Step("GUI 2 — после тура", 8_000L, this.window(1600, 900, 2)));
+            steps.add(new Step("закрыть экран", 3_000L, m -> this.closeScreen()));
+            steps.add(new Step("снимки записаны", 10_000L, m -> this.shotsWritten()));
+            this.insertNext(steps);
+            return true;
+        }
+
+        // LL_K_ONLY=review — исправления экрана «Схемы» по ревью 24.12.2026: двойной щелчок, клавиши, таблица, слои
+        if ("review".equals(System.getenv("LL_K_ONLY")))
+        {
+            steps.addAll(this.review.steps());
             steps.add(new Step("закрыть экран", 3_000L, m -> this.closeScreen()));
             steps.add(new Step("снимки записаны", 10_000L, m -> this.shotsWritten()));
             this.insertNext(steps);

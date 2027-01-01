@@ -79,6 +79,7 @@ public final class BannerCard
     {
         broken = true;
         close();
+        BannerPin.drop();
         LOGGER.warn("Banner recipe card failed to draw and is switched off until the game restarts", e);
     }
 
@@ -180,7 +181,7 @@ public final class BannerCard
         view.place(Math.max(2, Math.min(screen.width - W - 2, x)), Math.max(2, Math.min(screen.height - H - 2, slotY - 8)), 1.0F);
     }
 
-    private static void close()
+    static void close()
     {
         shownOn = null;
         anchor = null;

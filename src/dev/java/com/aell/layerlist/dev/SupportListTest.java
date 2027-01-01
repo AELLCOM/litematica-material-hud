@@ -92,6 +92,7 @@ public final class SupportListTest implements CovJob
     private Map<String, int[]> partyBefore;
     private Map<String, int[]> partyMine;
     private long partyHiddenBefore;
+    private long partyHiddenMine;
     private com.aell.layerlist.party.Party party;
     private boolean hideWas;
     private boolean fromLayersWas;
@@ -475,7 +476,9 @@ public final class SupportListTest implements CovJob
                 this.partyMine = this.list();
                 this.check(when + ": список HUD — доля Party", hud.getPartyShare() != null && hud.getPartyShare().applied() != null,
                         String.valueOf(hud.getPartyShare()));
-                this.check(when + ": скрытых без опоры столько же", hud.getBlocksHidden() == this.partyHiddenBefore,
+                // С 04.12.2026 у каждого свои клетки, и скрытые тоже: столько же, сколько было, — у двоих вместе
+                this.partyHiddenMine = hud.getBlocksHidden();
+                this.check(when + ": скрытых без опоры не больше общего", this.partyHiddenMine <= this.partyHiddenBefore,
                         "было " + this.partyHiddenBefore + ", стало " + hud.getBlocksHidden());
                 this.absent(this.partyMine, when, "birch_hanging_sign");
                 this.check(when + ": доля — часть списка слоя, чужих строк нет", this.within(this.partyMine, this.partyBefore),
@@ -495,9 +498,10 @@ public final class SupportListTest implements CovJob
                 String when = "Party + без опоры, доля соседа";
                 Map<String, int[]> other = this.list();
                 this.absent(other, when, "birch_hanging_sign");
-                this.check(when + ": скрытых без опоры столько же",
-                        LayerCountManager.getInstance().getBlocksHidden() == this.partyHiddenBefore,
-                        "стало " + LayerCountManager.getInstance().getBlocksHidden());
+                this.check(when + ": скрытых без опоры у двоих вместе столько же",
+                        this.partyHiddenMine + LayerCountManager.getInstance().getBlocksHidden() == this.partyHiddenBefore,
+                        "было " + this.partyHiddenBefore + ", своих " + this.partyHiddenMine + ", у соседа "
+                                + LayerCountManager.getInstance().getBlocksHidden());
                 this.check(when + ": две доли вместе — ровно список слоя без скрытых клеток",
                         this.partyMine != null && this.sums(this.partyMine, other, this.partyBefore),
                         "своя " + (this.partyMine == null ? "" : show(this.partyMine)) + " | соседа " + show(other) + " | список "

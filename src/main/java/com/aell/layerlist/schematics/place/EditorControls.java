@@ -536,6 +536,14 @@ final class EditorControls
                 return true;
             }
 
+            // Ничего не набирали — применять нечего: пока поле стояло в вводе, число могли сменить (колесо над миром)
+            if (this.fresh)
+            {
+                this.stopEditing();
+
+                return true;
+            }
+
             try
             {
                 int parsed = Integer.parseInt(this.text.trim());
@@ -571,6 +579,7 @@ final class EditorControls
             }
 
             this.text = number;
+            this.fresh = false;
             this.finish();
         }
 
@@ -647,6 +656,12 @@ final class EditorControls
 
             Paint.midText(ctx, font, this.label, this.x + Ui.PAD_IN, this.y, this.h,
                     on ? this.labelColor : Ui.alpha(this.labelColor, Ui.A_DISABLED), true);
+
+            // Нетронутое поле показывает живое число (колесо над миром двигает схему и во время ввода)
+            if (this.editing && this.fresh)
+            {
+                this.text = Integer.toString(this.value.getAsInt());
+            }
 
             boolean caret = this.editing && (Util.getMillis() / Ui.CARET_MS) % 2 == 0;
             String shown = this.editing ? this.text + (caret ? "_" : " ") : Integer.toString(this.value.getAsInt());

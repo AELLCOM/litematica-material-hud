@@ -104,6 +104,11 @@ public abstract class MixinMultiPlayerGameMode
             CallbackInfoReturnable<InteractionResult> cir)
     {
         layerlist$stamp();
+
+        if (player instanceof LocalPlayer local)
+        {
+            com.aell.layerlist.easyplace.PoseAhead.onUseItem(local);
+        }
     }
 
     @Unique
@@ -146,6 +151,8 @@ public abstract class MixinMultiPlayerGameMode
         // «Защита от установки мимо схемы»: любой блок, ручной тоже, — только туда, где схема его ждёт
         try
         {
+            com.aell.layerlist.easyplace.SignEditor.onClick(player, hand, hit);
+
             if (com.aell.layerlist.easyplace.StrictGuard.blocks(player, hand, hit))
             {
                 cir.setReturnValue(InteractionResult.FAIL);
@@ -166,6 +173,19 @@ public abstract class MixinMultiPlayerGameMode
         catch (RuntimeException | LinkageError e)
         {
             return;
+        }
+
+        // Клик идёт как есть, а сервер ещё держит угол, подставленный под прошлый блок: печь или ступень встала бы
+        // по нему. Отдаём такому клику настоящий взгляд
+        boolean asIs = (decision instanceof PlacementGuard.Decision.Pass
+                || (decision instanceof PlacementGuard.Decision.Click plain && ! plain.rewrites()))
+                && com.aell.layerlist.easyplace.PoseAhead.foreignMatters(player, hand, hit);
+
+        if (asIs)
+        {
+            PlacementGuard.Decision.Click was = decision instanceof PlacementGuard.Decision.Click click ? click : null;
+            decision = new PlacementGuard.Decision.Click(null, LookSpoof.Pose.of(player),
+                    was == null ? null : was.markPos(), was == null ? null : was.markState());
         }
 
         switch (decision)
@@ -212,14 +232,15 @@ public abstract class MixinMultiPlayerGameMode
                 // игрока, а голова догоняет присланный угол только в серверном тике. Такой
                 // клик ждёт, пока угол проживёт на сервере тик, — иначе блок встаёт по
                 // настоящему взгляду игрока.
-                boolean head = click.pose() != null
+                // Ручной клик, шедший как есть, не ждёт ни головы, ни пакета движения: повторить его некому
+                boolean mayWait = click.pose() != null && (! asIs || AutoPlaceState.inHandler());
+                boolean head = mayWait
                         && com.aell.layerlist.easyplace.PoseAhead.headMatters(player, hand, target, click.pose());
 
                 // «Поза на тик вперёд»: нужного угла у сервера ещё нет, и он уедет ближайшим
                 // ванильным пакетом движения. В этом тике не кликаем и клетку не метим —
                 // клика не было; следующим тиком клик уйдёт без своего пакета поворота
-                if (click.pose() != null
-                        && com.aell.layerlist.easyplace.PoseAhead.deferring(player, click.pose(), head))
+                if (mayWait && com.aell.layerlist.easyplace.PoseAhead.deferring(player, click.pose(), head))
                 {
                     com.aell.layerlist.easyplace.EpDebug.say(head
                             ? "жду, пока угол проживёт на сервере тик: блок встаёт по голове"
@@ -284,6 +305,16 @@ public abstract class MixinMultiPlayerGameMode
         catch (RuntimeException | LinkageError e)
         {
             // Помощники копания — надстройка: сломались — копаем как обычно
+        }
+    }
+
+    /** Отмена «левая кнопка не нажата» приходит каждый тик и рвала бы удар, который ведёт сам мод ({@code OwnDig}). */
+    @Inject(method = "stopDestroyBlock", at = @At("HEAD"), cancellable = true)
+    private void layerlist$keepOwnDig(org.spongepowered.asm.mixin.injection.callback.CallbackInfo ci)
+    {
+        if (com.aell.layerlist.easyplace.OwnDig.holding())
+        {
+            ci.cancel();
         }
     }
 

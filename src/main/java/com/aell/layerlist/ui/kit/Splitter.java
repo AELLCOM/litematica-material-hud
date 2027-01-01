@@ -125,7 +125,7 @@ public final class Splitter extends Widget
             return false;
         }
 
-        if (doubleClick && this.onDoubleClick != null)
+        if (Kit.again(this, click) && this.onDoubleClick != null)
         {
             this.onDoubleClick.run();
             return true;

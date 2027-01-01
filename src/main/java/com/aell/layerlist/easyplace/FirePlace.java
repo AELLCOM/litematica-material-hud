@@ -27,7 +27,7 @@ import org.jetbrains.annotations.Nullable;
  *
  * <p>Требуемый предмет клетки ({@code MixinMaterialCache}) — огниво, а нет его — огненный заряд; клик Litematica по
  * самой пустой клетке переписывается в клик по опоре: снизу (грань вверх), иначе сбоку или сверху. Опора, которая сама
- * загорится от огнива (свеча, костёр, свечной торт) или съест щелчок (сундук, дверь), не годится — берётся другая.
+ * загорится от огнива (свеча, костёр, свечной торт, динамит) или съест щелчок (сундук, дверь), не годится — берётся другая.
  */
 @Environment(EnvType.CLIENT)
 public final class FirePlace
@@ -129,6 +129,7 @@ public final class FirePlace
     /** Огниво зажгло бы саму опору, а не поставило огонь рядом. */
     private static boolean lightable(BlockState state)
     {
-        return CandleBlock.canLight(state) || CampfireBlock.canLight(state) || CandleCakeBlock.canLight(state);
+        return CandleBlock.canLight(state) || CampfireBlock.canLight(state) || CandleCakeBlock.canLight(state)
+                || state.getBlock() instanceof net.minecraft.world.level.block.TntBlock;
     }
 }

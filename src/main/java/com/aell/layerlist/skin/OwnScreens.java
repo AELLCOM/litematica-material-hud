@@ -3,6 +3,7 @@ package com.aell.layerlist.skin;
 import com.aell.layerlist.schematics.SchematicsConfig;
 import com.aell.layerlist.schematics.gui.GuiSchematics;
 import fi.dy.masa.litematica.gui.GuiAreaSelectionEditorNormal;
+import fi.dy.masa.litematica.gui.GuiAreaSelectionEditorSubRegion;
 import fi.dy.masa.litematica.gui.GuiSchematicLoad;
 import fi.dy.masa.litematica.gui.GuiSchematicLoadedList;
 import fi.dy.masa.litematica.gui.GuiSchematicPlacementsList;
@@ -60,8 +61,9 @@ public final class OwnScreens
             return true;
         }
 
-        // «Редактор региона» с кнопки меню открывается не через openEditGui, а сразу экраном
-        if (screen instanceof GuiAreaSelectionEditorNormal)
+        // «Редактор региона» с кнопки меню открывается не через openEditGui, а сразу экраном. Редактор подобласти —
+        // наследник того же класса, но он про одну подобласть, и своей вкладки вместо него нет
+        if (screen instanceof GuiAreaSelectionEditorNormal && ! (screen instanceof GuiAreaSelectionEditorSubRegion))
         {
             GuiSchematics.openSelection(parent);
             return true;

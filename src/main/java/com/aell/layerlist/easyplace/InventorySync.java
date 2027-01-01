@@ -75,6 +75,12 @@ public final class InventorySync
         }
     }
 
+    /** Мир сменился: старый в памяти не держим, а подтверждений в новом ещё не было. */
+    static void clear()
+    {
+        ackLevel = null;
+    }
+
     public static void ownSwap(boolean active)
     {
         ownSwapUntil = active ? Util.getMillis() + OWN_SWAP_MS : 0L;

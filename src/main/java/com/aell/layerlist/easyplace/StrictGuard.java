@@ -53,8 +53,9 @@ public final class StrictGuard
         boolean emptyCells = LayerListConfigs.EP_STRICT_SCHEMATIC.getBooleanValue();
         boolean wrongBlock = LayerListConfigs.EP_STRICT_BLOCK.getBooleanValue();
 
-        // С Easy Place Fix+ защиту ведёт он (опции общие), иначе клик проверялся бы дважды
-        if (EasyPlaceModule.standalonePresent() || ! emptyCells && ! wrongBlock)
+        // С Easy Place Fix+ защиту ведёт он (опции общие), иначе клик проверялся бы дважды. Лёд на месте будущей воды
+        // ставит сам мод — это не «не тот блок»
+        if (EasyPlaceModule.standalonePresent() || (! emptyCells && ! wrongBlock) || IceWater.clicking())
         {
             return false;
         }
@@ -80,7 +81,9 @@ public final class StrictGuard
         // Снег слоем сбоку или снизу: Easy Place перепишет клик на верх этой же клетки — это не «мимо»
         WorldSchematic early = SchematicWorldHandler.getSchematicWorld();
 
-        if (early != null && PlacementGuard.snowFromSide(early.getBlockState(clicked), clickedState, stack, hit.getDirection()))
+        if (early != null && EasyPlaceModule.isActive()
+                && AutoPlaceState.isAutomated(LayerListConfigs.EP_AUTOMATION_WINDOW.getIntegerValue())
+                && PlacementGuard.snowFromSide(early.getBlockState(clicked), clickedState, stack, hit.getDirection()))
         {
             return false;
         }

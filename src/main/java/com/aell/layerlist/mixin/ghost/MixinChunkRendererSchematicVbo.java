@@ -5,6 +5,7 @@ import com.aell.layerlist.ghost.GhostSupport;
 import com.aell.layerlist.ghost.HiddenGhosts;
 import com.aell.layerlist.ghost.InventoryGhosts;
 import com.aell.layerlist.ghost.LeanInnerSides;
+import com.aell.layerlist.ghost.PartyGhosts;
 import com.aell.layerlist.ghost.PortalGhosts;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.sugar.Local;
@@ -58,11 +59,19 @@ public abstract class MixinChunkRendererSchematicVbo
     @Inject(method = "renderBlocksAndOverlay", at = @At("HEAD"), cancellable = true, require = 0)
     private void layerlist$inventoryGhostsOnly(CallbackInfo ci, @Local(argsOnly = true) BlockPos pos)
     {
+        // «Показывать только лишнее», запасной путь: рендерер Litematica прятать нечем — не мешим ни одной клетки
+        if (com.aell.layerlist.ghost.DigClear.fallback())
+        {
+            ci.cancel();
+            return;
+        }
+
         boolean inventory = InventoryGhosts.active();
         boolean support = GhostSupport.hideUnsupported();
         boolean portals = PortalGhosts.active();
+        boolean party = PartyGhosts.active();
 
-        if (! inventory && ! support && ! portals)
+        if (! inventory && ! support && ! portals && ! party)
         {
             return;
         }
@@ -75,6 +84,14 @@ public abstract class MixinChunkRendererSchematicVbo
         // «Скрывать порталы»: рамка портала Края и сами порталы — ни голограммы, ни оверлея
         if (portals && PortalGhosts.portal(schematic))
         {
+            ci.cancel();
+            return;
+        }
+
+        // Party: клетка другого участника — ни голограммы, ни оверлея («не тот блок» в ней — его забота)
+        if (party && PartyGhosts.hides(pos))
+        {
+            PartyGhosts.countCulled();
             ci.cancel();
             return;
         }

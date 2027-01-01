@@ -94,8 +94,10 @@ final class VoxyPreviewImpl
             return false;
         }
 
-        int w = Math.min(width, MAX_TARGET_SIZE);
-        int h = Math.min(height, MAX_TARGET_SIZE);
+        // Обе стороны — одним коэффициентом: иначе на широком экране картинка растягивалась
+        float shrink = Math.min(1.0F, (float) MAX_TARGET_SIZE / Math.max(width, height));
+        int w = Math.max(1, Math.round(width * shrink));
+        int h = Math.max(1, Math.round(height * shrink));
 
         if (target == null)
         {

@@ -79,6 +79,8 @@ final class InfoPane extends Pane
     private final class PlacementRow
     {
         private final SchematicPlacement placement;
+        /** Имя в подписи тумблера: переименовали размещение — строка собирается заново. */
+        private final String name;
         private final Toggle enabled;
         private final Button move;
         private final Button delete;
@@ -86,7 +88,8 @@ final class InfoPane extends Pane
         private PlacementRow(SchematicPlacement placement)
         {
             this.placement = placement;
-            this.enabled = new Toggle(placement.getName(), placement::isEnabled,
+            this.name = placement.getName();
+            this.enabled = new Toggle(this.name, placement::isEnabled,
                     value -> InfoPane.this.screen.toggleEnabled(placement)).tooltip(Tr.t("info.enabled.tip"));
             this.move = new Button(Tr.t("info.move"), Button.Style.SECONDARY,
                     () -> InfoPane.this.screen.edit(placement, false, false)).tooltip(Tr.t("info.move.tip"));
@@ -187,7 +190,7 @@ final class InfoPane extends Pane
 
             for (PlacementRow row : this.rows)
             {
-                if (row.placement == placement)
+                if (row.placement == placement && row.name.equals(placement.getName()))
                 {
                     kept = row;
                     break;

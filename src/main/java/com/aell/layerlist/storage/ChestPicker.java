@@ -259,9 +259,15 @@ public final class ChestPicker
             showHint(mc);
         }
 
-        if ((active || LayerListConfigs.COUNT_CHOSEN_CHESTS.getBooleanValue()) && ticks % CLEAN_EVERY_TICKS == 0)
+        if (ticks % CLEAN_EVERY_TICKS == 0)
         {
-            dropVanished(mc);
+            // Записи склада сверяются с миром всегда: они в счёте и без «Только выбранных»
+            StorageIndex.getInstance().dropVanished(mc, CLEAN_DISTANCE_SQ);
+
+            if (active || LayerListConfigs.COUNT_CHOSEN_CHESTS.getBooleanValue())
+            {
+                dropVanished(mc);
+            }
         }
     }
 

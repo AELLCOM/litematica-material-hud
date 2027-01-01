@@ -31,8 +31,9 @@ import org.slf4j.LoggerFactory;
  * путь файла схемы, рядом — отпечаток файла на момент замены (размер, время изменения, CRC32
  * содержимого) и сами замены «исходный блок → новый блок» по id, а с 1.0.12 — отключения на слоях
  * «исходный блок → номера слоёв» ({@code layers}, слой 0 — нижний), а с 1.0.18 — отключённые сущности: id предметов
- * строк, чьи сущности (рамки, стойки…) или содержимое рамок убраны из схемы ({@code entities}). Сам файл схемы не
- * меняется никогда.
+ * строк, чьи сущности (рамки, стойки…) или содержимое рамок убраны из схемы ({@code entities}). Отключённый блок
+ * записан в {@code blocks} заменой на воздух; замена, что стояла на нём до отключения, — рядом, в {@code kept}
+ * (прежняя версия мода это поле не читает и теряет только её). Сам файл схемы не меняется никогда.
  *
  * <p>Отпечаток нужен, чтобы чужой файл с тем же именем не получил чужие замены: другой размер —
  * файл другой; тот же размер, но другое время — сверяется CRC (файл скопировали или «потрогали», а
@@ -73,9 +74,10 @@ final class ReplacementStore
      * @param blocks   id исходного блока → id нового, в порядке замен
      * @param layers   id исходного блока → слои схемы (0 — нижний), где он отключён
      * @param entities id предметов строк, чьи сущности или содержимое рамок отключены (1.0.18)
+     * @param kept     id отключённого блока → id замены, что стояла на нём до отключения
      */
     record Entry(long size, long modified, long crc, Map<String, String> blocks, Map<String, List<Integer>> layers,
-                 List<String> entities)
+                 List<String> entities, Map<String, String> kept)
     {
         Entry
         {
@@ -84,6 +86,13 @@ final class ReplacementStore
             layers.forEach((id, list) -> copy.put(id, List.copyOf(list)));
             layers = Collections.unmodifiableMap(copy);
             entities = List.copyOf(entities);
+            kept = Collections.unmodifiableMap(new LinkedHashMap<>(kept));
+        }
+
+        Entry(long size, long modified, long crc, Map<String, String> blocks, Map<String, List<Integer>> layers,
+              List<String> entities)
+        {
+            this(size, modified, crc, blocks, layers, entities, Map.of());
         }
 
         Entry(long size, long modified, long crc, Map<String, String> blocks, Map<String, List<Integer>> layers)
@@ -98,17 +107,18 @@ final class ReplacementStore
 
         Entry withBlocks(Map<String, String> next)
         {
-            return new Entry(this.size, this.modified, this.crc, next, this.layers, this.entities);
+            return new Entry(this.size, this.modified, this.crc, next, this.layers, this.entities, this.kept);
         }
 
-        Entry withChanges(Map<String, String> nextBlocks, Map<String, List<Integer>> nextLayers, List<String> nextEntities)
+        Entry withChanges(Map<String, String> nextBlocks, Map<String, List<Integer>> nextLayers, List<String> nextEntities,
+                          Map<String, String> nextKept)
         {
-            return new Entry(this.size, this.modified, this.crc, nextBlocks, nextLayers, nextEntities);
+            return new Entry(this.size, this.modified, this.crc, nextBlocks, nextLayers, nextEntities, nextKept);
         }
 
         Entry withFile(Fingerprint print, long crc)
         {
-            return new Entry(print.size(), print.modified(), crc, this.blocks, this.layers, this.entities);
+            return new Entry(print.size(), print.modified(), crc, this.blocks, this.layers, this.entities, this.kept);
         }
 
         boolean empty()
@@ -183,7 +193,7 @@ final class ReplacementStore
         if (entry != null && entry.size() == print.size() && entry.modified() == print.modified() && entry.crc() != crc)
         {
             this.entries.put(key(file), new Entry(entry.size(), entry.modified(), crc, entry.blocks(), entry.layers(),
-                    entry.entities()));
+                    entry.entities(), entry.kept()));
             this.save();
         }
     }
@@ -318,18 +328,7 @@ final class ReplacementStore
             long size = object.get("size").getAsLong();
             long modified = object.get("modified").getAsLong();
             long crc = object.has("crc32") ? Long.parseLong(object.get("crc32").getAsString(), 16) : NO_CRC;
-            Map<String, String> blocks = new LinkedHashMap<>();
-
-            if (object.get("blocks") instanceof JsonObject list)
-            {
-                for (Map.Entry<String, JsonElement> pair : list.entrySet())
-                {
-                    if (pair.getValue().isJsonPrimitive())
-                    {
-                        blocks.put(pair.getKey(), pair.getValue().getAsString());
-                    }
-                }
-            }
+            Map<String, String> blocks = ids(object.get("blocks"));
 
             Map<String, List<Integer>> layers = new LinkedHashMap<>();
 
@@ -363,12 +362,31 @@ final class ReplacementStore
                 }
             }
 
-            return new Entry(size, modified, crc, blocks, layers, entities);
+            return new Entry(size, modified, crc, blocks, layers, entities, ids(object.get("kept")));
         }
         catch (RuntimeException e)
         {
             return null;
         }
+    }
+
+    /** Объект «id → id» из файла; нет поля — пусто. */
+    private static Map<String, String> ids(@Nullable JsonElement element)
+    {
+        Map<String, String> out = new LinkedHashMap<>();
+
+        if (element instanceof JsonObject list)
+        {
+            for (Map.Entry<String, JsonElement> pair : list.entrySet())
+            {
+                if (pair.getValue().isJsonPrimitive())
+                {
+                    out.put(pair.getKey(), pair.getValue().getAsString());
+                }
+            }
+        }
+
+        return out;
     }
 
     private void save()
@@ -394,6 +412,13 @@ final class ReplacementStore
             JsonObject blocks = new JsonObject();
             entry.blocks().forEach(blocks::addProperty);
             object.add("blocks", blocks);
+
+            if (! entry.kept().isEmpty())
+            {
+                JsonObject kept = new JsonObject();
+                entry.kept().forEach(kept::addProperty);
+                object.add("kept", kept);
+            }
 
             if (! entry.layers().isEmpty())
             {

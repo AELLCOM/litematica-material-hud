@@ -49,9 +49,13 @@ public final class AutoPlaceState
 
     private static final int SKIPS_CAP = 256;
 
+    private static final int NEVER = Integer.MIN_VALUE / 2;
+
     private static int depth;
     private static int ownClicks;
     private static long lastEasyPlaceMs;
+    /** Тик игрока, в котором в последний раз работал обработчик Easy Place. */
+    private static int lastHandlerTick = NEVER;
     private static int lastAck;
     private static @Nullable BlockPos lastMarked;
     private static @Nullable Level level;
@@ -69,12 +73,29 @@ public final class AutoPlaceState
     {
         ++depth;
         lastEasyPlaceMs = now();
+        lastHandlerTick = playerTick();
     }
 
     public static void exit()
     {
         depth = Math.max(0, depth - 1);
         lastEasyPlaceMs = now();
+        IceWater.release();
+    }
+
+    /** Обработчик Easy Place работал в этом или в прошлом тике — клавишу держат, следующий вызов уже рядом. */
+    static boolean handlerRunning()
+    {
+        int elapsed = playerTick() - lastHandlerTick;
+
+        return elapsed >= 0 && elapsed <= 1;
+    }
+
+    private static int playerTick()
+    {
+        var player = Minecraft.getInstance().player;
+
+        return player == null ? 0 : player.tickCount;
     }
 
     /**
@@ -286,6 +307,7 @@ public final class AutoPlaceState
         ownClicks = 0;
         lastAck = 0;
         lastMarked = null;
+        lastHandlerTick = NEVER;
     }
 
     /**
@@ -304,10 +326,13 @@ public final class AutoPlaceState
             clear();
             Pacing.clear();
             SoilDig.clear();
-            PoseAhead.clear();
+            IceWater.clear();
+            PoseAhead.forget();
+            InventorySync.clear();
             FollowUp.clear();
             DeferredPlace.clear();
             EntityPlace.clear();
+            SignEditor.clear();
         }
     }
 

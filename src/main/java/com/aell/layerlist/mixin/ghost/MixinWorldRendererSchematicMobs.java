@@ -38,6 +38,12 @@ public abstract class MixinWorldRendererSchematicMobs
             return false;
         }
 
+        // Party: сущность другого участника — не рисуем, как и его клетки
+        if (com.aell.layerlist.core.SchematicEntities.hiddenByParty(entity))
+        {
+            return false;
+        }
+
         return original.call(renderer, entity, frustum, x, y, z);
     }
 }

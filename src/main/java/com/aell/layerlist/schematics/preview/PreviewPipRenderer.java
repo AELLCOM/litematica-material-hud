@@ -38,6 +38,7 @@ import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.client.renderer.LightTexture;
+import net.minecraft.util.Util;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 import org.joml.Matrix4fc;
@@ -159,6 +160,12 @@ final class PreviewPipRenderer extends PictureInPictureRenderer<PreviewRenderSta
     private static final int GPU_MODELS = 3;
     /** Слои вершинных буферов: три слоя блоков и одноцветные кубы упрощённого вида. */
     private static final int GPU_FLAT = PreviewModel.LAYERS;
+    /** Полупрозрачные грани пересортировываем, когда взгляд отвернулся от прошлой сортировки дальше 5° (косинус). */
+    private static final float RESORT_COS = 0.9962F;
+    /** Граней больше — сортировка заметна в кадре: ждём, пока вращение остановится на столько миллисекунд. */
+    private static final int RESORT_HUGE = 150_000;
+    private static final long RESORT_SETTLE_MS = 150L;
+    private static final int SORT_BUCKETS = 1 << 16;
 
     private final Map<Long, GpuModel> gpuModels = new LinkedHashMap<>(4, 0.75F, true);
     private final CachedOrthoProjectionMatrixBuffer gpuProjection = new CachedOrthoProjectionMatrixBuffer("PIP - layerlist preview",
@@ -175,6 +182,38 @@ final class PreviewPipRenderer extends PictureInPictureRenderer<PreviewRenderSta
     {
         final @Nullable GpuBuffer[] layers = new GpuBuffer[GPU_FLAT + 1];
         final int[] quads = new int[GPU_FLAT + 1];
+        /** Индексы полупрозрачного слоя от дальних к ближним — под взгляд {@link #sortedFacing}. */
+        @Nullable GpuBuffer sorted;
+        float @Nullable [] sortedFacing;
+        float @Nullable [] seenFacing;
+        long turnedAt;
+
+        /** Пора ли пересортировать под взгляд {@code facing}; звать каждый кадр — так видно, что вращение встало. */
+        boolean resortDue(float[] facing, long now)
+        {
+            int count = this.quads[PreviewModel.TRANSLUCENT];
+
+            if (count == 0)
+            {
+                return false;
+            }
+
+            if (this.seenFacing == null || ! Arrays.equals(facing, this.seenFacing))
+            {
+                this.seenFacing = facing;
+                this.turnedAt = now;
+            }
+
+            float[] last = this.sortedFacing;
+
+            if (last == null)
+            {
+                return true;
+            }
+
+            return facing[0] * last[0] + facing[1] * last[1] + facing[2] * last[2] < RESORT_COS
+                    && (count <= RESORT_HUGE || now - this.turnedAt >= RESORT_SETTLE_MS);
+        }
 
         @Override
         public void close()
@@ -188,6 +227,12 @@ final class PreviewPipRenderer extends PictureInPictureRenderer<PreviewRenderSta
                     buffer.close();
                     this.layers[i] = null;
                 }
+            }
+
+            if (this.sorted != null)
+            {
+                this.sorted.close();
+                this.sorted = null;
             }
         }
     }
@@ -263,7 +308,11 @@ final class PreviewPipRenderer extends PictureInPictureRenderer<PreviewRenderSta
         PreviewCamera.Key camera = state.camera();
         boolean resize = this.gpuColor == null || this.gpuColor.getWidth(0) != width || this.gpuColor.getHeight(0) != height;
 
-        if (! resize && model.id == this.gpuDrawnModel && camera.equals(this.gpuDrawnCamera))
+        GpuModel gpu = this.gpuModel(model);
+        float[] facing = camera.facingRow();
+        boolean resort = gpu.resortDue(facing, Util.getMillis());
+
+        if (! resize && ! resort && model.id == this.gpuDrawnModel && camera.equals(this.gpuDrawnCamera))
         {
             this.blitGpu(state, gui);
             return;
@@ -297,7 +346,11 @@ final class PreviewPipRenderer extends PictureInPictureRenderer<PreviewRenderSta
         pose.scale(scale, scale, -scale);
         orthoTransform(model, camera, pose);
 
-        GpuModel gpu = this.gpuModel(model);
+        if (resort)
+        {
+            sortTranslucent(model, gpu, facing);
+        }
+
         int maxQuads = 0;
 
         for (int count : gpu.quads)
@@ -311,37 +364,13 @@ final class PreviewPipRenderer extends PictureInPictureRenderer<PreviewRenderSta
         RenderSystem.AutoStorageIndexBuffer indices = RenderSystem.getSequentialBuffer(VertexFormat.Mode.QUADS);
         GpuBuffer indexBuffer = indices.getBuffer(Math.max(1, maxQuads) * 6);
 
-        for (int layer : new int[] { PreviewModel.SOLID, PreviewModel.CUTOUT, GPU_FLAT, PreviewModel.TRANSLUCENT })
+        for (int layer : new int[] { PreviewModel.SOLID, PreviewModel.CUTOUT, GPU_FLAT })
         {
-            GpuBuffer vertices = gpu.layers[layer];
-
-            if (vertices == null || gpu.quads[layer] == 0)
-            {
-                continue;
-            }
-
-            RenderType type = layerType(layer);
-            RenderSetup setup = ((IMixinRenderType) (Object) type).layerlist$state();
-
-            try (RenderPass pass = device.createCommandEncoder().createRenderPass(() -> "Material HUD preview", this.gpuColorView,
-                    OptionalInt.empty(), this.gpuDepthView, OptionalDouble.empty()))
-            {
-                pass.setPipeline(type.pipeline());
-                RenderSystem.bindDefaultUniforms(pass);
-                pass.setUniform("DynamicTransforms", transforms);
-                pass.setVertexBuffer(0, vertices);
-
-                for (Map.Entry<String, RenderSetup.TextureAndSampler> texture : setup.getTextures().entrySet())
-                {
-                    pass.bindTexture(texture.getKey(), texture.getValue().textureView(), texture.getValue().sampler());
-                }
-
-                pass.setIndexBuffer(indexBuffer, indices.type());
-                pass.drawIndexed(0, 0, gpu.quads[layer] * 6, 1);
-            }
+            this.drawLayer(gpu, layer, transforms, indexBuffer, indices.type());
         }
 
-        // Сундуки, флаги, головы — особыми моделями, как раньше, в ту же текстуру
+        // Сундуки, флаги, головы — особыми моделями, в ту же текстуру и раньше стекла и воды: те пишут глубину, и всё за
+        // ними отбросилось бы
         if (model.specialCount > 0)
         {
             FeatureRenderDispatcher features = Minecraft.getInstance().gameRenderer.getFeatureRenderDispatcher();
@@ -360,7 +389,114 @@ final class PreviewPipRenderer extends PictureInPictureRenderer<PreviewRenderSta
             }
         }
 
+        GpuBuffer sorted = gpu.sorted;
+        this.drawLayer(gpu, PreviewModel.TRANSLUCENT, transforms, sorted != null ? sorted : indexBuffer,
+                sorted != null ? VertexFormat.IndexType.INT : indices.type());
+
         this.blitGpu(state, gui);
+    }
+
+    private void drawLayer(GpuModel gpu, int layer, GpuBufferSlice transforms, GpuBuffer indexBuffer,
+            VertexFormat.IndexType indexType)
+    {
+        GpuBuffer vertices = gpu.layers[layer];
+
+        if (vertices == null || gpu.quads[layer] == 0)
+        {
+            return;
+        }
+
+        RenderType type = layerType(layer);
+        RenderSetup setup = ((IMixinRenderType) (Object) type).layerlist$state();
+
+        try (RenderPass pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(() -> "Material HUD preview",
+                this.gpuColorView, OptionalInt.empty(), this.gpuDepthView, OptionalDouble.empty()))
+        {
+            pass.setPipeline(type.pipeline());
+            RenderSystem.bindDefaultUniforms(pass);
+            pass.setUniform("DynamicTransforms", transforms);
+            pass.setVertexBuffer(0, vertices);
+
+            for (Map.Entry<String, RenderSetup.TextureAndSampler> texture : setup.getTextures().entrySet())
+            {
+                pass.bindTexture(texture.getKey(), texture.getValue().textureView(), texture.getValue().sampler());
+            }
+
+            pass.setIndexBuffer(indexBuffer, indexType);
+            pass.drawIndexed(0, 0, gpu.quads[layer] * 6, 1);
+        }
+    }
+
+    /**
+     * Порядок полупрозрачных квадов от дальних к ближним вдоль взгляда: вершины на видеокарте те же, меняются только
+     * индексы. Ортопроекция — порядок зависит лишь от направления, не от сдвига и масштаба. Сортировка карманная,
+     * за один проход; номера квадов — в порядке упаковки вершин (секции по очереди).
+     */
+    private static void sortTranslucent(PreviewModel model, GpuModel gpu, float[] facing)
+    {
+        int total = gpu.quads[PreviewModel.TRANSLUCENT];
+        float[] depth = new float[total];
+        float min = Float.MAX_VALUE;
+        float max = -Float.MAX_VALUE;
+        int n = 0;
+
+        for (PreviewModel.Section section : model.sections)
+        {
+            PreviewModel.Quads quads = section.layers[PreviewModel.TRANSLUCENT];
+
+            if (quads == null)
+            {
+                continue;
+            }
+
+            float[] pos = quads.pos;
+
+            for (int q = 0; q < quads.count; ++q, ++n)
+            {
+                int i = q * 12;
+                // Центр — середина диагонали
+                float d = (facing[0] * (pos[i] + pos[i + 6]) + facing[1] * (pos[i + 1] + pos[i + 7])
+                        + facing[2] * (pos[i + 2] + pos[i + 8])) * 0.5F;
+                depth[n] = d;
+                min = Math.min(min, d);
+                max = Math.max(max, d);
+            }
+        }
+
+        float k = (SORT_BUCKETS - 1) / Math.max(1.0E-3F, max - min);
+        int[] starts = new int[SORT_BUCKETS + 1];
+
+        for (int q = 0; q < total; ++q)
+        {
+            ++starts[(int) ((depth[q] - min) * k) + 1];
+        }
+
+        for (int i = 1; i <= SORT_BUCKETS; ++i)
+        {
+            starts[i] += starts[i - 1];
+        }
+
+        java.nio.ByteBuffer bytes = java.nio.ByteBuffer.allocateDirect(Math.multiplyExact(total, 6 * Integer.BYTES))
+                .order(java.nio.ByteOrder.nativeOrder());
+
+        for (int q = 0; q < total; ++q)
+        {
+            int at = starts[(int) ((depth[q] - min) * k)]++ * 6 * Integer.BYTES;
+            int v = q * 4;
+            bytes.putInt(at, v).putInt(at + 4, v + 1).putInt(at + 8, v + 2)
+                    .putInt(at + 12, v + 2).putInt(at + 16, v + 3).putInt(at + 20, v);
+        }
+
+        GpuBuffer next = RenderSystem.getDevice().createBuffer(() -> "layerlist preview translucent order",
+                GpuBuffer.USAGE_INDEX, bytes);
+
+        if (gpu.sorted != null)
+        {
+            gpu.sorted.close();
+        }
+
+        gpu.sorted = next;
+        gpu.sortedFacing = facing;
     }
 
     private static RenderType layerType(int layer)

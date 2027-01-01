@@ -10,15 +10,20 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.Container;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.item.ItemStack;
@@ -32,9 +37,12 @@ import net.minecraft.world.level.block.DecoratedPotBlock;
 import net.minecraft.world.level.block.EnderChestBlock;
 import net.minecraft.world.level.block.JukeboxBlock;
 import net.minecraft.world.level.block.LecternBlock;
+import net.minecraft.world.level.block.ShelfBlock;
 import net.minecraft.world.level.block.ShulkerBoxBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.ChestType;
+import net.minecraft.world.level.storage.LevelResource;
+import net.minecraft.world.phys.Vec3;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -68,6 +76,18 @@ public class StorageIndex
     private final java.util.concurrent.atomic.AtomicReference<Map<String, Rec>> pending =
             new java.util.concurrent.atomic.AtomicReference<>();
     private boolean dirty;
+    /** Кандидаты прошлой проверки {@link #dropVanished}: ключ записи → куда переехать, {@code null} — убрать. */
+    private final Map<String, BlockPos> suspects = new HashMap<>();
+    /**
+     * Мир клиента и записи, чьи хранилища в нём стоят на своих местах. За прокси-сервером (хаб, выживание, ресурсный мир)
+     * адрес и измерение у разных миров одни: пустая клетка на тех же координатах в чужом мире — не сломанный сундук.
+     */
+    private java.lang.ref.WeakReference<net.minecraft.client.multiplayer.ClientLevel> seenIn = new java.lang.ref.WeakReference<>(null);
+    private final Map<String, BlockPos> seen = new HashMap<>();
+    /** Ключи, впервые записанные уже в этом мире: о том, что он — тот самый, они не говорят. */
+    private final Set<String> born = new HashSet<>();
+    /** Папки миров одиночной игры, для которых записи по названию мира в этом запуске уже подхвачены. */
+    private static final Set<String> adopted = new HashSet<>();
     /** Растёт при каждой перемене записей: списки, которые вычитают склад, по нему узнают, что пора пересобраться. */
     private long revision;
 
@@ -235,6 +255,12 @@ public class StorageIndex
         String key = scope + "|" + pos.getX() + "," + pos.getY() + "," + pos.getZ();
         Rec previous = this.records.get(key);
 
+        if (previous == null)
+        {
+            this.enterLevel(Minecraft.getInstance().level);
+            this.born.add(key);
+        }
+
         // Запись без состава (до 1.0.32) переписывается и при том же счёте по id — иначе она так и не узнает узоров
         if (previous != null && previous.counts.equals(counts) && data.equals(previous.data))
         {
@@ -253,6 +279,50 @@ public class StorageIndex
         this.dirty = true;
         ++this.revision;
         return true;
+    }
+
+    /** Другой мир клиента (вход, измерение, переход за прокси) — всё, что видели в прежнем, больше не доказательство. */
+    private void enterLevel(net.minecraft.client.multiplayer.@org.jetbrains.annotations.Nullable ClientLevel level)
+    {
+        if (this.seenIn.get() != level)
+        {
+            this.seenIn = new java.lang.ref.WeakReference<>(level);
+            this.seen.clear();
+            this.born.clear();
+            this.suspects.clear();
+        }
+    }
+
+    /**
+     * Хранилище открыли: в этом мире клиента оно стоит на своём месте. Сломают его раньше следующей сверки — запись уйдёт
+     * сразу, а не останется навсегда. Свидетелем для соседних записей только что записанное не становится ({@link #born}).
+     */
+    public void sawHere(net.minecraft.client.multiplayer.ClientLevel level, String scope, BlockPos pos)
+    {
+        this.enterLevel(level);
+        this.seen.put(scope + "|" + pos.getX() + "," + pos.getY() + "," + pos.getZ(), pos.immutable());
+    }
+
+    /**
+     * Мир точно тот, где записано это хранилище: само оно в нём уже попадалось либо рядом на своём месте стоит другое,
+     * записанное раньше. Иначе запись остаётся — лучше лишняя строка, чем потерянный склад.
+     */
+    private boolean homeWorld(String key, BlockPos pos, double maxDistanceSq)
+    {
+        if (this.seen.containsKey(key))
+        {
+            return true;
+        }
+
+        for (Map.Entry<String, BlockPos> other : this.seen.entrySet())
+        {
+            if (! this.born.contains(other.getKey()) && other.getValue().distSqr(pos) <= maxDistanceSq)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public boolean has(String scope, BlockPos pos)
@@ -329,6 +399,112 @@ public class StorageIndex
         return changed;
     }
 
+    /**
+     * Записи рядом с игроком приводятся к миру: хранилище сломали или заменили другим блоком — запись убирается, иначе
+     * унесённое считалось бы вечно; к сундуку приставили вторую половину, и канонической стала она — запись переезжает
+     * туда вместе с отметкой выбора. Действие — только со второй проверки подряд: блок, который клиент сломал или
+     * поставил раньше ответа сервера, может ещё вернуться.
+     */
+    public void dropVanished(Minecraft mc, double maxDistanceSq)
+    {
+        if (mc.level == null || mc.player == null)
+        {
+            return;
+        }
+
+        this.enterLevel(mc.level);
+        String scope = scope(mc);
+        Vec3 eye = mc.player.position();
+        Map<String, BlockPos> before = new HashMap<>(this.suspects);
+        Map<String, BlockPos> confirmed = new LinkedHashMap<>();
+        this.suspects.clear();
+
+        for (Rec rec : this.records.values())
+        {
+            if (! scope.equals(rec.scope))
+            {
+                continue;
+            }
+
+            BlockPos pos = rec.pos();
+
+            // Открытый сейчас сундук пишет ContainerObserver по прежней клетке — после переезда счёт удвоился бы
+            if (eye.distanceToSqr(Vec3.atCenterOf(pos)) > maxDistanceSq || ! mc.level.isLoaded(pos)
+                    || ContainerObserver.isOpen(scope, pos))
+            {
+                continue;
+            }
+
+            BlockPos target = isRecordable(mc, pos) ? canonicalPos(mc, pos) : null;
+            String key = key(rec);
+
+            if (target != null)
+            {
+                this.seen.put(key, pos);
+            }
+
+            if (pos.equals(target) || (target == null && ! this.homeWorld(key, pos, maxDistanceSq)))
+            {
+                continue;
+            }
+
+            (before.containsKey(key) && Objects.equals(before.get(key), target) ? confirmed : this.suspects).put(key, target);
+        }
+
+        if (confirmed.isEmpty())
+        {
+            return;
+        }
+
+        for (Map.Entry<String, BlockPos> entry : confirmed.entrySet())
+        {
+            Rec rec = this.records.remove(entry.getKey());
+            BlockPos to = entry.getValue();
+
+            if (to != null)
+            {
+                String key = scope + "|" + to.getX() + "," + to.getY() + "," + to.getZ();
+                this.records.put(key, moved(rec, this.records.get(key), to));
+                ChosenStorages.getInstance().canonicalize(scope, to, List.of(rec.pos(), to));
+            }
+        }
+
+        this.dirty = true;
+        ++this.revision;
+        this.save();
+        StorageSearch.getInstance().requestRefresh();
+    }
+
+    /** Запись на новой клетке; там уже своя (половины открывали порознь) — содержимое складывается. */
+    private static Rec moved(Rec from, @org.jetbrains.annotations.Nullable Rec there, BlockPos to)
+    {
+        // Записи после вставки не меняются (их копию пишет поток сохранения) — только новая
+        Rec rec = new Rec();
+        rec.scope = from.scope;
+        rec.x = to.getX();
+        rec.y = to.getY();
+        rec.z = to.getZ();
+        rec.counts = new LinkedHashMap<>(from.counts);
+        rec.data = from.data;
+        rec.updatedAt = from.updatedAt;
+
+        if (there != null)
+        {
+            there.counts.forEach((id, count) -> rec.counts.merge(id, count, Integer::sum));
+            // Состав неизвестен хотя бы у одной половины — неизвестен и у общей записи
+            rec.data = from.data == null || there.data == null ? null : new LinkedHashMap<>(from.data);
+
+            if (rec.data != null)
+            {
+                there.data.forEach((id, count) -> rec.data.merge(id, count, Integer::sum));
+            }
+
+            rec.updatedAt = Math.max(from.updatedAt, there.updatedAt);
+        }
+
+        return rec;
+    }
+
     public static int expectedContainerSize(Minecraft mc, BlockPos pos)
     {
         if (mc.level == null)
@@ -350,7 +526,8 @@ public class StorageIndex
             return 27;
         }
 
-        if (block instanceof CrafterBlock || block instanceof ChiseledBookShelfBlock
+        // Полка — Container, но окна у неё нет: открыть и узнать содержимое нельзя
+        if (block instanceof CrafterBlock || block instanceof ChiseledBookShelfBlock || block instanceof ShelfBlock
                 || block instanceof JukeboxBlock || block instanceof DecoratedPotBlock
                 || block instanceof CampfireBlock || block instanceof LecternBlock)
         {
@@ -450,7 +627,9 @@ public class StorageIndex
 
         for (Map.Entry<String, Integer> entry : rec.data.entrySet())
         {
-            if (entry.getKey() != null && entry.getValue() != null && entry.getKey().startsWith(prefix))
+            // Обычная ваза в записях до 1.0.48 значилась предметом с данными — она и есть «обычная», не вычитаем
+            if (entry.getKey() != null && entry.getValue() != null && entry.getKey().startsWith(prefix)
+                    && ! entry.getKey().equals(com.aell.layerlist.core.DataItems.LEGACY_PLAIN_POT))
             {
                 all -= entry.getValue();
             }
@@ -521,10 +700,97 @@ public class StorageIndex
 
     private static String server(Minecraft mc)
     {
-        return mc.getCurrentServer() != null ? mc.getCurrentServer().ip
-                : (mc.getSingleplayerServer() != null
-                        ? "sp:" + mc.getSingleplayerServer().getWorldData().getLevelName()
-                        : "local");
+        if (mc.getCurrentServer() != null)
+        {
+            return mc.getCurrentServer().ip;
+        }
+
+        MinecraftServer own = mc.getSingleplayerServer();
+
+        if (own == null)
+        {
+            return "local";
+        }
+
+        // Названия миров повторяются (два «Новый мир»), а папка у каждого своя
+        String folder = own.getWorldPath(LevelResource.ROOT).normalize().getFileName().toString();
+
+        if (adopted.add(folder))
+        {
+            String from = "sp:" + own.getWorldData().getLevelName() + "|";
+            INSTANCE.adopt(from, "spw:" + folder + "|");
+            ChosenStorages.getInstance().adopt(from, "spw:" + folder + "|");
+        }
+
+        return "spw:" + folder;
+    }
+
+    /**
+     * Область прежнего вида (мир одиночной игры — по названию) для того, что уже записано по ней и к складу не
+     * относится: группы размещений ({@code PlacementGroups}).
+     */
+    public static String nameScope(Minecraft mc)
+    {
+        if (mc.level == null)
+        {
+            return "";
+        }
+
+        String server = mc.getCurrentServer() == null && mc.getSingleplayerServer() != null
+                ? "sp:" + mc.getSingleplayerServer().getWorldData().getLevelName() : server(mc);
+        return server + "|" + mc.level.dimension().identifier();
+    }
+
+    /** Область принадлежит миру с приставкой {@code prefix}: после неё только измерение или эндер-сундук. */
+    static boolean inWorld(String scope, String prefix)
+    {
+        return scope.startsWith(prefix) && scope.indexOf('|', prefix.length()) < 0;
+    }
+
+    /**
+     * Записи, сделанные до ключа по папке мира, переезжают к первому миру с этим названием, в который зашли, — один раз:
+     * после переезда по названию ничего не остаётся.
+     */
+    private void adopt(String from, String to)
+    {
+        List<Rec> old = new ArrayList<>();
+
+        for (Rec rec : this.records.values())
+        {
+            if (inWorld(rec.scope, from))
+            {
+                old.add(rec);
+            }
+        }
+
+        if (old.isEmpty())
+        {
+            return;
+        }
+
+        for (Rec rec : old)
+        {
+            this.records.remove(key(rec));
+            Rec copy = new Rec();
+            copy.scope = to + rec.scope.substring(from.length());
+            copy.x = rec.x;
+            copy.y = rec.y;
+            copy.z = rec.z;
+            copy.counts = rec.counts;
+            copy.data = rec.data;
+            copy.updatedAt = rec.updatedAt;
+            Rec there = this.records.get(key(copy));
+
+            if (there == null || there.updatedAt < copy.updatedAt)
+            {
+                this.records.put(key(copy), copy);
+            }
+        }
+
+        LOGGER.info("[layerlist] склад: записей перенесено на ключ по папке мира — {}", old.size());
+        this.dirty = true;
+        ++this.revision;
+        this.save();
     }
 
     /**

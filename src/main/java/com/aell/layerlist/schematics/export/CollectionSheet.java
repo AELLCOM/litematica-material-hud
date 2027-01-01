@@ -224,7 +224,8 @@ final class CollectionSheet
             this.emptyHint();
             this.rules();
             this.sheet.freezeRows(ROW_HEAD);
-            this.sheet.autoFilter(COL_INDEX, ROW_HEAD, COL_STATUS, this.layout.end());
+            // Со скрытой колонкой стака: сортировка фильтром должна двигать её вместе со строкой — формулы берут её построчно
+            this.sheet.autoFilter(COL_INDEX, ROW_HEAD, COL_STACK, this.layout.end());
             this.sheet.tabColor(this.p.tab());
             this.sheet.hideGridLines();
             this.bottom = Math.max(this.bottom, Math.max(this.layout.end(), this.layout.hintRow()));

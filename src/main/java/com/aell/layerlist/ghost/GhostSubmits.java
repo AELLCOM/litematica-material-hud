@@ -24,6 +24,7 @@ import net.minecraft.client.renderer.block.model.BakedQuad;
 import net.minecraft.client.renderer.block.model.BlockModelPart;
 import net.minecraft.client.renderer.block.model.BlockStateModel;
 import net.minecraft.client.renderer.entity.state.EntityRenderState;
+import net.minecraft.client.renderer.entity.ItemRenderer;
 import net.minecraft.client.renderer.feature.ModelFeatureRenderer;
 import net.minecraft.client.renderer.item.ItemStackRenderState;
 import net.minecraft.client.renderer.rendertype.RenderType;
@@ -98,6 +99,12 @@ public final class GhostSubmits
     {
         Identifier texture = texture(type);
         return texture == null ? type : ENTITY_TYPES.computeIfAbsent(texture, RenderTypes::entityTranslucent);
+    }
+
+    private static boolean isGlint(RenderType type)
+    {
+        Identifier texture = texture(type);
+        return ItemRenderer.ENCHANTED_GLINT_ARMOR.equals(texture) || ItemRenderer.ENCHANTED_GLINT_ITEM.equals(texture);
     }
 
     private static @Nullable Identifier texture(RenderType type)
@@ -223,6 +230,13 @@ public final class GhostSubmits
                 int overlay, int tint, @Nullable TextureAtlasSprite sprite, int outline,
                 ModelFeatureRenderer.@Nullable CrumblingOverlay crumbling)
         {
+            // Блеск зачарования отдельным слоем (отделанная броня, щит с узором) — аддитивный; полупрозрачный двойник
+            // залил бы броню его непрозрачной картинкой. У голограммы блеска нет, как и у предметов
+            if (isGlint(type))
+            {
+                return;
+            }
+
             this.out.submitModel(model, state, pose, translucent(type), light, overlay, withAlpha(tint, this.alpha), sprite,
                     outline, crumbling);
         }
@@ -242,6 +256,13 @@ public final class GhostSubmits
             BlockStateModel model = Minecraft.getInstance().getBlockRenderer().getBlockModel(state);
             int tint = Minecraft.getInstance().getBlockColors().getColor(state, null, null, 0);
             submitQuads(this.out, pose, quads(model), null, tint == -1 ? -1 : 0xFF000000 | tint, light, overlay, this.alpha);
+
+            // Сундук, шалкер, эндер-сундук в вагонетке: граней у них нет, их рисует особый рендер — как в ваниле
+            if (this instanceof Root root)
+            {
+                Minecraft.getInstance().getModelManager().specialBlockModelRenderer()
+                        .renderByBlock(state.getBlock(), ItemDisplayContext.NONE, pose, root, light, overlay, outline);
+            }
         }
 
         @Override

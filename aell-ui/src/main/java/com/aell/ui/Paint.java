@@ -201,6 +201,68 @@ public final class Paint
         }
     }
 
+    /**
+     * Пунктирная рамка в 1 px: штрих 3 px, пробел 2 px, углы скругления пустые — читается как рамка со
+     * скруглением. Отступ углов — по той же таблице {@code radius}, что у {@link #round}; в ванильном стиле
+     * скруглений нет, и пунктир идёт по прямому краю. Рамка статична: штрихи не бегут.
+     */
+    public static void dashedBorder(GuiContext ctx, int x, int y, int w, int h, int radius, int color)
+    {
+        if (w < 2 || h < 2)
+        {
+            return;
+        }
+
+        int r = Style.radius(radius);
+
+        for (int i = x + r - 5; i < x + w - r; i += 5)
+        {
+            int a = Math.max(i, x + r);
+            int e = Math.min(i + 3, x + w - r);
+
+            if (a < e)
+            {
+                rect(ctx, a, y, e - a, 1, color);
+            }
+
+            // Низ — зеркально по ширине, чтобы углы рамки сходились
+            int ma = x + w - (e - x);
+            int me = x + w - (a - x);
+
+            if (ma < me)
+            {
+                rect(ctx, ma, y + h - 1, me - ma, 1, color);
+            }
+        }
+
+        for (int j = y + r - 5; j < y + h - r; j += 5)
+        {
+            int a = Math.max(j, y + r);
+            int e = Math.min(j + 3, y + h - r);
+
+            if (a < e)
+            {
+                rect(ctx, x + w - 1, a, 1, e - a, color);
+            }
+
+            int ma = y + h - (e - y);
+            int me = y + h - (a - y);
+
+            if (ma < me)
+            {
+                rect(ctx, x, ma, 1, me - ma, color);
+            }
+        }
+
+        // Углы — по точке на диагонали скругления
+        int d = Math.max(0, r - 1 - r / 3);
+
+        rect(ctx, x + d, y + d, 1, 1, color);
+        rect(ctx, x + w - d - 1, y + d, 1, 1, color);
+        rect(ctx, x + d, y + h - d - 1, 1, 1, color);
+        rect(ctx, x + w - d - 1, y + h - d - 1, 1, 1, color);
+    }
+
     public static void card(GuiContext ctx, int x, int y, int w, int h, int radius, int fill, int edge)
     {
         // Ванильный стиль: панель окна — фон списка Minecraft с тёмной рамкой вместо карточки Aell

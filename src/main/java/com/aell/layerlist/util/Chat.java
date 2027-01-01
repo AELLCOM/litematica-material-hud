@@ -68,6 +68,17 @@ public final class Chat
         mc.player.displayClientMessage(text(PREFIX, BRAND).append(body), false);
     }
 
+    /** В чат всегда, даже при выключенных сообщениях мода: для предупреждений, без которых игрок не поймёт поломку. */
+    public static void sendAlways(Component body)
+    {
+        Minecraft mc = Minecraft.getInstance();
+
+        if (mc.player != null)
+        {
+            mc.player.displayClientMessage(text(PREFIX, BRAND).append(body), false);
+        }
+    }
+
     /**
      * Отклик на нажатие клавиши-переключателя: в чат, если сообщения включены, иначе строкой над хотбаром —
      * с выключенным чатом (по умолчанию с 1.0.9) нажатие не должно оставаться без ответа.

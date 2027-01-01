@@ -27,6 +27,9 @@ public abstract class MixinLocalPlayerPose
     @Shadow
     private float yRotLast;
 
+    @Shadow
+    private float xRotLast;
+
     @Unique
     private @Nullable LookSpoof.Pose layerlist$pose;
 
@@ -39,6 +42,15 @@ public abstract class MixinLocalPlayerPose
     @Inject(method = "sendPosition", at = @At("HEAD"))
     private void layerlist$aimAhead(CallbackInfo ci)
     {
+        // Сервер мог узнать другой угол мимо этого пакета: без поправки игра сочла бы, что слать нечего
+        LookSpoof.Pose learned = PoseAhead.takeLearned();
+
+        if (learned != null)
+        {
+            this.yRotLast = learned.yaw();
+            this.xRotLast = learned.pitch();
+        }
+
         // Поворот прошлых тиков, до подстановки: его сервер уже вписал в голову игрока
         PoseAhead.noteLastSent(this.yRotLast);
 
@@ -63,13 +75,17 @@ public abstract class MixinLocalPlayerPose
     private void layerlist$restoreAim(CallbackInfo ci)
     {
         LookSpoof.Pose pose = this.layerlist$pose;
+        LocalPlayer player = (LocalPlayer) (Object) this;
 
         if (pose == null)
         {
+            if (Minecraft.getInstance().getCameraEntity() == player)
+            {
+                PoseAhead.realSent();
+            }
+
             return;
         }
-
-        LocalPlayer player = (LocalPlayer) (Object) this;
 
         player.setYRot(this.layerlist$yaw);
         player.setXRot(this.layerlist$pitch);

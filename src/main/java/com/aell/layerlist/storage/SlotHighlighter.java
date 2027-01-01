@@ -1,6 +1,7 @@
 package com.aell.layerlist.storage;
 
 import com.aell.layerlist.config.LayerListConfigs;
+import com.aell.layerlist.ui.Theme;
 import fi.dy.masa.malilib.render.GuiContext;
 import fi.dy.masa.malilib.render.RenderUtils;
 import net.fabricmc.api.EnvType;
@@ -14,8 +15,12 @@ public class SlotHighlighter
 {
     public static void render(GuiContext ctx, AbstractContainerScreen<?> screen)
     {
-        if (! LayerListConfigs.HIGHLIGHT_IN_CONTAINER.getBooleanValue()
-                || StorageSearch.getInstance().isEmpty())
+        // Поиск по складам и «шалкеры с нужным» — две независимые подсветки, у каждой свой выключатель
+        boolean searching = LayerListConfigs.HIGHLIGHT_IN_CONTAINER.getBooleanValue()
+                && ! StorageSearch.getInstance().isEmpty();
+        boolean needed = LayerListConfigs.HIGHLIGHT_SHULKERS_NEEDED.getBooleanValue();
+
+        if (! searching && ! needed)
         {
             return;
         }
@@ -30,21 +35,34 @@ public class SlotHighlighter
             }
 
             ItemStack stack = slot.getItem();
-            Integer color = search.colorFor(stack);
+            boolean framed = false;
 
-            if (color != null)
+            if (searching)
             {
-                int fill = (0x88 << 24) | (color & 0xFFFFFF);
-                RenderUtils.drawRect(ctx, slot.x, slot.y, 16, 16, fill);
-                RenderUtils.drawOutline(ctx, slot.x - 1, slot.y - 1, 18, 18, 1, color);
-                continue;
+                Integer color = search.colorFor(stack);
+
+                if (color != null)
+                {
+                    int fill = (0x88 << 24) | (color & 0xFFFFFF);
+                    RenderUtils.drawRect(ctx, slot.x, slot.y, 16, 16, fill);
+                    RenderUtils.drawOutline(ctx, slot.x - 1, slot.y - 1, 18, 18, 1, color);
+                    continue;
+                }
+
+                Integer nestedColor = colorInsideContainerItem(search, stack);
+
+                if (nestedColor != null)
+                {
+                    RenderUtils.drawOutline(ctx, slot.x - 1, slot.y - 1, 18, 18, 1, nestedColor);
+                    framed = true;
+                }
             }
 
-            Integer nestedColor = colorInsideContainerItem(search, stack);
-
-            if (nestedColor != null)
+            // Поиск уже обвёл ячейку — второй рамки не нужно
+            if (needed && ! framed && NeededInside.of(stack) != null)
             {
-                RenderUtils.drawOutline(ctx, slot.x - 1, slot.y - 1, 18, 18, 1, nestedColor);
+                RenderUtils.drawOutline(ctx, slot.x - 1, slot.y - 1, 18, 18, 1, Theme.GOLD);
+                RenderUtils.drawOutline(ctx, slot.x, slot.y, 16, 16, 1, Theme.GOLD_EDGE);
             }
         }
     }

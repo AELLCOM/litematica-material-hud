@@ -30,6 +30,7 @@ import net.minecraft.client.renderer.block.model.BlockModelPart;
 import net.minecraft.client.renderer.block.model.BlockStateModel;
 import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
 import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.client.resources.model.ModelManager;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -37,6 +38,8 @@ import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.RenderShape;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.shapes.VoxelShape;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3fc;
 import org.slf4j.Logger;
@@ -599,7 +602,15 @@ final class PreviewMesher
                                     this.context.dispatcher.renderLiquid(this.pos, view, sink.vertices, state, state.getFluidState());
                                 }
 
-                                if ((f & F_SPECIAL) != 0)
+                                // Непоставленный или чужой особый блок — коробкой по форме: особую модель статус не
+                                // красит, и она выглядела бы построенной
+                                if ((f & F_SPECIAL) != 0
+                                        && (sink.status == BuildStatus.MISSING || sink.status == BuildStatus.WRONG))
+                                {
+                                    sink.box(state.getShape(view, this.pos),
+                                            this.context.models.getParticleIcon(state), x, y, z);
+                                }
+                                else if ((f & F_SPECIAL) != 0)
                                 {
                                     specials.add(x);
                                     specials.add(y);
@@ -1185,6 +1196,38 @@ final class PreviewMesher
             }
 
             return quads;
+        }
+
+        /** Коробка по форме блока с текстурой его частиц, в цвете статуса — как грани остальных «призраков». */
+        void box(VoxelShape shape, TextureAtlasSprite sprite, int x, int y, int z)
+        {
+            float[] p = new float[12];
+            float[] t = new float[8];
+            int[] c = new int[4];
+
+            for (AABB box : shape.isEmpty() ? List.of(new AABB(0.0, 0.0, 0.0, 1.0, 1.0, 1.0)) : shape.toAabbs())
+            {
+                for (Direction direction : Direction.values())
+                {
+                    Builder.face(direction, x + (float) box.minX, y + (float) box.minY, z + (float) box.minZ,
+                            x + (float) box.maxX, y + (float) box.maxY, z + (float) box.maxZ, this.windingSign, p);
+
+                    for (int v = 0; v < 4; ++v)
+                    {
+                        float lx = p[v * 3] - x;
+                        float ly = p[v * 3 + 1] - y;
+                        float lz = p[v * 3 + 2] - z;
+                        float u = direction.getAxis() == Direction.Axis.X ? lz : lx;
+                        float down = direction.getAxis() == Direction.Axis.Y ? lz : 1.0F - ly;
+
+                        t[v * 2] = sprite.getU(Math.clamp(u, 0.0F, 1.0F));
+                        t[v * 2 + 1] = sprite.getV(Math.clamp(down, 0.0F, 1.0F));
+                    }
+
+                    Arrays.fill(c, BuildStatus.tint(this.status, Builder.shade(-1, direction)));
+                    this.quads(PreviewModel.CUTOUT).put(p, t, c);
+                }
+            }
         }
 
         void flush()

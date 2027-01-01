@@ -36,6 +36,8 @@ public final class AllChestsSearch
     private static @Nullable LitematicaSchematic countedFor;
     private static int countedGeneration = -1;
     private static @Nullable CompletableFuture<List<MaterialRow>> pending;
+    /** Список всей схемы отдан поиску: если поиск после этого пуст, его сняли. */
+    private static boolean shown;
 
     private AllChestsSearch() {}
 
@@ -96,6 +98,7 @@ public final class AllChestsSearch
             if (wasOn)
             {
                 wasOn = false;
+                shown = false;
                 countedFor = null;
                 countedGeneration = -1;
                 pending = null;
@@ -103,6 +106,20 @@ public final class AllChestsSearch
                         ? LayerCountManager.getInstance().searchEntries() : List.of());
             }
 
+            return;
+        }
+
+        // «Снять поиск» при включённой опции: без этого отметки пропадали, а опция оставалась включённой и ничего не
+        // возвращала их. Выключаем саму опцию; wasOn снимаем, чтобы поиск не перешёл сразу на страницу панели
+        if (shown && ! StorageSearch.getInstance().isActive())
+        {
+            LayerListConfigs.SEARCH_ALL_CHESTS.setBooleanValue(false);
+            wasOn = false;
+            shown = false;
+            countedFor = null;
+            countedGeneration = -1;
+            pending = null;
+            Chat.notice(Chat.tr("layerlist.message.search_all.off_by_clear", Chat.DIM));
             return;
         }
 
@@ -115,6 +132,7 @@ public final class AllChestsSearch
             {
                 countedFor = null;
                 countedGeneration = -1;
+                shown = false;
                 StorageSearch.getInstance().clear();
             }
 
@@ -151,6 +169,7 @@ public final class AllChestsSearch
                     }
 
                     StorageSearch.getInstance().searchAll(stacks);
+                    shown = true;
                 }
             });
         }

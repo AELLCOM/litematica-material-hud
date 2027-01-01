@@ -72,6 +72,9 @@ public final class PlacementGroups
         }
     }
 
+    /** В какой группе были размещения, убранные вместе с файлом схемы, — чтобы «Отменить» вернула и это. */
+    public record Kept(String scope, Group group, boolean collapsed, List<String> ids) {}
+
     private final Map<String, List<Group>> byScope = new LinkedHashMap<>();
     private boolean loaded;
     private long revision;
@@ -144,6 +147,59 @@ public final class PlacementGroups
         }
 
         return out;
+    }
+
+    /** Членство этих размещений — снять до того, как их уберут ({@link #prune} потом вычистит id из групп). */
+    public List<Kept> keep(Collection<SchematicPlacement> placements)
+    {
+        String scope = StorageIndex.scope(Minecraft.getInstance());
+        List<Kept> out = new ArrayList<>();
+
+        for (Group group : this.current(false))
+        {
+            List<String> ids = placements.stream().map(PlacementGroups::id).filter(group.members::contains).toList();
+
+            if (! ids.isEmpty())
+            {
+                out.add(new Kept(scope, group, group.collapsed, ids));
+            }
+        }
+
+        return out;
+    }
+
+    /** Вернуть размещения в их группы; исчезнувшая группа появляется снова. Только в том же мире и измерении. */
+    public void restore(List<Kept> kept)
+    {
+        String scope = StorageIndex.scope(Minecraft.getInstance());
+        boolean changed = false;
+
+        for (Kept entry : kept)
+        {
+            if (scope.isEmpty() || ! entry.scope().equals(scope))
+            {
+                continue;
+            }
+
+            List<Group> groups = this.current(true);
+            // Та же группа (пусть и переименованная), иначе — с тем же именем
+            Group target = groups.contains(entry.group()) ? entry.group() : this.named(entry.group().name);
+
+            if (target == null)
+            {
+                target = entry.group();
+                target.members.clear();
+                target.collapsed = entry.collapsed();
+                groups.add(target);
+            }
+
+            changed |= target.members.addAll(entry.ids());
+        }
+
+        if (changed)
+        {
+            this.changed();
+        }
     }
 
     /** Положить размещения в группу (новую или с этим именем); из прежних групп они уходят. */
@@ -275,7 +331,7 @@ public final class PlacementGroups
     private List<Group> current(boolean create)
     {
         this.load();
-        String scope = StorageIndex.scope(Minecraft.getInstance());
+        String scope = StorageIndex.nameScope(Minecraft.getInstance());
 
         if (scope.isEmpty())
         {

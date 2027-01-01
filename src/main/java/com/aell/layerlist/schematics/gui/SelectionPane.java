@@ -206,6 +206,9 @@ final class SelectionPane extends Pane
     private int sliceLayers;
     private @Nullable AreaCount counting;
     private Corner nextCorner = Corner.CORNER_1;
+    /** Как вернуть последний угол, поставленный щелчком: щелчок оказался первым в двойном. */
+    private @Nullable Runnable pickUndo;
+    private long pickedAtMs;
     private long renderedAt;
 
     private int signature;
@@ -287,7 +290,16 @@ final class SelectionPane extends Pane
 
         this.preview.setQuality(quality);
         this.preview.setBudgetFloor(quality == SchematicsConfig.PreviewQuality.QUALITY ? QUADS_QUALITY : QUADS_FAST);
-        this.preview.setPick((cell, button) -> this.picked(cell));
+        // Угол ставит только левая кнопка (как на карте): правая — сдвиг вида
+        this.preview.setPick((cell, button) ->
+        {
+            if (button == com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT)
+            {
+                this.picked(cell);
+            }
+        });
+        // Двойной щелчок возвращает вид — угол, который переставил его первый щелчок, встаёт назад
+        this.preview.setOnReset(this::undoPick);
 
         // Акцентом и надписью: главный путь с этой вкладки в игру
         this.seeWorld = new Button(Tr.t("selection.world"), Button.Style.PRIMARY, this::toggleWorldView).glyph(Glyphs.EYE)
@@ -610,7 +622,8 @@ final class SelectionPane extends Pane
 
         SelectionManager manager = DataManager.getSelectionManager();
 
-        if (mode() == SelectionMode.NORMAL)
+        // Открыт проект схем — выделение принадлежит ему, у менеджера его нет (так же и в редакторе самой Litematica)
+        if (mode() == SelectionMode.NORMAL && ! DataManager.getSchematicProjectsManager().hasProjectOpen())
         {
             manager.renameSelection(manager.getCurrentSelectionId(), value, this.feedback);
         }
@@ -822,7 +835,8 @@ final class SelectionPane extends Pane
 
         if (selection != null)
         {
-            selection.setExplicitOrigin(on ? selection.getEffectiveOrigin() : null);
+            // Углов ещё нет — Litematica вместо точки отдаёт заглушку за 60 миллионов блоков
+            selection.setExplicitOrigin(on && resettable(selection) ? selection.getEffectiveOrigin() : null);
         }
     }
 
@@ -1143,21 +1157,51 @@ final class SelectionPane extends Pane
             return;
         }
 
+        this.pickedAtMs = Util.getMillis();
         Box box = selection.getSelectedSubRegionBox();
 
         if (box == null)
         {
             String name = mode() == SelectionMode.NORMAL ? this.freeBoxName(selection) : selection.getName();
+            Corner was = this.nextCorner;
             selection.createNewSubRegionBox(pos, name);
             selection.setSelectedSubRegionBox(name);
             this.nextCorner = Corner.CORNER_2;
             this.signature = 0;
+            this.pickUndo = () ->
+            {
+                selection.removeSubRegionBox(name);
+                this.nextCorner = was;
+            };
             return;
         }
 
-        selection.setSubRegionCornerPos(box, this.nextCorner, pos);
-        this.nextCorner = this.nextCorner == Corner.CORNER_1 ? Corner.CORNER_2 : Corner.CORNER_1;
+        Corner corner = this.nextCorner;
+        BlockPos old = corner == Corner.CORNER_1 ? box.getPos1() : box.getPos2();
+        selection.setSubRegionCornerPos(box, corner, pos);
+        this.nextCorner = corner == Corner.CORNER_1 ? Corner.CORNER_2 : Corner.CORNER_1;
         this.signature = 0;
+        this.pickUndo = () ->
+        {
+            selection.setSubRegionCornerPos(box, corner, old);
+            this.nextCorner = corner;
+        };
+    }
+
+    /** Первый щелчок двойного успевает выбрать блок: столько после выбора второй щелчок считается его продолжением. */
+    private static final long PICK_UNDO_MS = 400L;
+
+    private void undoPick()
+    {
+        Runnable undo = this.pickUndo;
+        this.pickUndo = null;
+
+        // Только выбор первым щелчком этой же пары: угол, поставленный раньше, двойной щелчок по фону не трогает
+        if (undo != null && Util.getMillis() - this.pickedAtMs <= PICK_UNDO_MS)
+        {
+            undo.run();
+            this.signature = 0;
+        }
     }
 
     // ===== Кадр =====
@@ -1230,7 +1274,7 @@ final class SelectionPane extends Pane
         this.corner1.refresh(selection, box);
         this.corner2.refresh(selection, box);
         this.origin.refresh(selection, box);
-        this.explicitOrigin.setEnabled(any);
+        this.explicitOrigin.setEnabled(any && (selection.getExplicitOrigin() != null || resettable(selection)));
         this.save.setEnabled(any);
         this.analyze.setEnabled(any && this.counting == null);
         this.analyze.label(this.counting != null ? Tr.f("selection.analyze.progress", Math.round(this.counting.progress() * 100))
@@ -1780,6 +1824,16 @@ final class SelectionPane extends Pane
         if (status != null && status.equals(Strings.plain("layerlist.schematics.preview.simplified")))
         {
             status = Tr.t("selection.simplified");
+        }
+        else if (status != null && status.equals(Strings.plain("layerlist.schematics.preview.simplified_memory")))
+        {
+            AreaCapture.Result shown = this.shownArea();
+
+            // Крупная клетка у самого снимка — это потолок клеток области, а не нехватка памяти
+            if (shown != null && shown.scale() > 1)
+            {
+                status = Tr.t("selection.simplified_large");
+            }
         }
 
         String line = running == null && status != null && ! status.isEmpty() ? status + Ui.TITLE_SEPARATOR + text : text;

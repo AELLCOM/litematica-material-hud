@@ -311,7 +311,9 @@ public final class Controllable
         Property<?> counted = BlockFamilies.countProperty(wanted);
         boolean facesMatter = wanted.getBlock() instanceof MultifaceBlock
                 || wanted.getBlock() instanceof VineBlock;
-        boolean tripwire = wanted.getBlock() instanceof TripWireBlock;
+        // Натяжение нити и крюков считает игра, когда растяжка собрана целиком
+        boolean tripwire = wanted.getBlock() instanceof TripWireBlock
+                || wanted.getBlock() instanceof net.minecraft.world.level.block.TripWireHookBlock;
 
         for (Property<?> property : wanted.getBlock().getStateDefinition().getProperties())
         {

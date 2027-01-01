@@ -7,6 +7,7 @@ import net.fabricmc.api.Environment;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.chunk.status.ChunkStatus;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 
 /**
@@ -72,7 +73,8 @@ public final class AreaCount
             {
                 this.pos.set(this.x, this.y, this.z);
 
-                if (! this.level.hasChunk(this.x >> 4, this.z >> 4))
+                // hasChunk у клиентского мира всегда true — спрашиваем сам чанк
+                if (this.level.getChunkSource().getChunk(this.x >> 4, this.z >> 4, ChunkStatus.FULL, false) == null)
                 {
                     ++this.unloaded;
                 }

@@ -213,6 +213,13 @@ public class InputHandler implements IKeybindProvider, IHotkeyCallback
                 return false;
             }
 
+            // Подсвечены все сундуки схемы: страницу панели поиск сейчас не берёт — сказать, а не писать «найдено N»
+            if (com.aell.layerlist.storage.AllChestsSearch.enabled())
+            {
+                Chat.notice(Chat.tr("layerlist.schematics.materials.toast.find_all_chests", Chat.WARN));
+                return true;
+            }
+
             List<MaterialListEntry> pageEntries = manager.getPageEntries();
 
             if (pageEntries.isEmpty())
@@ -288,7 +295,30 @@ public class InputHandler implements IKeybindProvider, IHotkeyCallback
             return true;
         }
 
-        return screen instanceof AbstractContainerScreen<?> && ! (screen.getFocused() instanceof EditBox);
+        return screen instanceof AbstractContainerScreen<?> && ! typing(screen);
+    }
+
+    /**
+     * На экране набирают текст. Одного «фокус на EditBox» мало: у книги рецептов фокус на ней самой, а в поиске
+     * творческого инвентаря поле в фокусе, но экран о нём не знает ({@code Screen.isInputCaptured} появился в 26.3).
+     */
+    private static boolean typing(Screen screen)
+    {
+        if (screen.getFocused() instanceof EditBox
+                || screen.getFocused() instanceof net.minecraft.client.gui.screens.recipebook.RecipeBookComponent<?> book && book.isVisible())
+        {
+            return true;
+        }
+
+        for (net.minecraft.client.gui.components.events.GuiEventListener child : screen.children())
+        {
+            if (child instanceof EditBox box && box.isFocused() && box.isVisible())
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public static boolean isContainerScrollActive()

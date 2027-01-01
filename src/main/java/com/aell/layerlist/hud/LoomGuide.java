@@ -363,4 +363,12 @@ public final class LoomGuide
     {
         patternItems = null;
     }
+
+    /** Мир сменился: прежние мир и окно не держим. */
+    static void forgetWorld()
+    {
+        lastScreen = null;
+        lastLevel = null;
+        reset();
+    }
 }
