@@ -18,7 +18,7 @@ import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.PlaceOnWaterBlockItem;
+import net.minecraft.world.item.PlaceOnFluidBlockItem;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
@@ -30,7 +30,7 @@ import org.jetbrains.annotations.Nullable;
 /**
  * Кувшинка и икра лягушки: блоки, которые ставятся на воду, а не по клику в клетку.
  *
- * У их предмета ({@link PlaceOnWaterBlockItem}) {@code useOn} возвращает PASS — то есть
+ * У их предмета ({@link PlaceOnFluidBlockItem}) {@code useOn} возвращает PASS — то есть
  * любой клик по блоку, и ванильный, и присланный Easy Place, для них пустой. Работает
  * только {@code use}: сервер сам ведёт луч из глаз игрока с {@code Fluid.SOURCE_ONLY},
  * берёт клетку воды, в которую попал, и ставит блок над ней. Угол взгляда сервер берёт
@@ -53,7 +53,7 @@ public final class WaterPlace
 
     public static boolean is(ItemStack stack)
     {
-        return stack.getItem() instanceof PlaceOnWaterBlockItem;
+        return stack.getItem() instanceof PlaceOnFluidBlockItem;
     }
 
     /** Предмет ставит именно тот блок, который просит схема. */

@@ -268,7 +268,7 @@ final class KRename
             default -> scancode >= InputConstants.KEY_A && scancode <= InputConstants.KEY_Z
                     ? 'a' + scancode - InputConstants.KEY_A : scancode | SCANCODE_MASK;
         };
-        KeyEvent event = new KeyEvent(scancode, keycode, mods);
+        KeyEvent event = new KeyEvent(scancode, keycode, mods, false);
         Minecraft mc = Minecraft.getInstance();
         mc.keyboardHandler.keyPress(handle(), InputConstants.PRESS, event);
         mc.keyboardHandler.keyPress(handle(), InputConstants.RELEASE, event);

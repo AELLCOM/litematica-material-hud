@@ -22,19 +22,19 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class MixinGuiBaseSkin
 {
     @Inject(method = "extractRenderState", at = @At("HEAD"), require = 0)
-    private void layerlist$skinBegin(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTicks, CallbackInfo ci)
+    private void layerlist$skinBegin(GuiGraphicsExtractor graphics, CallbackInfo ci)
     {
         LitematicaSkin.beginFrame((GuiBase) (Object) this);
     }
 
     @Inject(method = "extractRenderState", at = @At("RETURN"), require = 0)
-    private void layerlist$skinEnd(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTicks, CallbackInfo ci)
+    private void layerlist$skinEnd(GuiGraphicsExtractor graphics, CallbackInfo ci)
     {
         LitematicaSkin.endFrame();
     }
 
     @Inject(method = "drawScreenBackground", at = @At("HEAD"), cancellable = true, require = 0)
-    private void layerlist$skinBackground(GuiContext ctx, int mouseX, int mouseY, CallbackInfo ci)
+    private void layerlist$skinBackground(GuiContext ctx, CallbackInfo ci)
     {
         if (LitematicaSkin.skinning() && LitematicaSkin.ownsBackground((GuiBase) (Object) this))
         {
@@ -44,7 +44,7 @@ public abstract class MixinGuiBaseSkin
     }
 
     @Inject(method = "drawTitle", at = @At("HEAD"), cancellable = true, require = 0)
-    private void layerlist$skinTitle(GuiContext ctx, int mouseX, int mouseY, float partialTicks, CallbackInfo ci)
+    private void layerlist$skinTitle(GuiContext ctx, CallbackInfo ci)
     {
         if (LitematicaSkin.skinning() && LitematicaSkin.ownsBackground((GuiBase) (Object) this))
         {

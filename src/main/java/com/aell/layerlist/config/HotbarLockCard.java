@@ -14,7 +14,7 @@ import net.fabricmc.api.Environment;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.Util;
 import net.minecraft.world.item.ItemStack;
@@ -154,7 +154,7 @@ public final class HotbarLockCard implements Model.Card
             this.hoveredAt = Util.getMillis();
         }
 
-        ctx.blitSprite(RenderPipelines.GUI_TEXTURED, HOTBAR, this.barX, this.barY, BAR_W, BAR_H);
+        ctx.blitSprite(GuiPipeline.TEXTURED, HOTBAR, this.barX, this.barY, BAR_W, BAR_H);
 
         LocalPlayer player = Minecraft.getInstance().player;
         if (player != null)

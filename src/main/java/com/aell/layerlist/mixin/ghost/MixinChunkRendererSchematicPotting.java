@@ -7,10 +7,10 @@ import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
 import fi.dy.masa.litematica.render.IWorldSchematicRenderer;
-import fi.dy.masa.litematica.render.schematic.BlockModelRendererSchematic;
-import fi.dy.masa.litematica.render.schematic.ChunkCacheSchematic;
+import fi.dy.masa.litematica.render.schematic.block.BlockModelRendererSchematic;
+import fi.dy.masa.litematica.render.schematic.cache.ChunkCacheSchematic;
 import fi.dy.masa.litematica.render.schematic.ChunkRendererSchematicVbo;
-import fi.dy.masa.litematica.render.schematic.IBlockOutputSchematic;
+import fi.dy.masa.litematica.render.schematic.block.IBlockOutputSchematic;
 import fi.dy.masa.litematica.util.OverlayType;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
@@ -57,7 +57,7 @@ public abstract class MixinChunkRendererSchematicPotting
     // (PotPlantRender): растение в ней уже стоит в горшке и нужного размера
     @WrapOperation(method = "renderBlocksAndOverlay",
             at = @At(value = "INVOKE",
-                    target = "Lfi/dy/masa/litematica/render/IWorldSchematicRenderer;renderBlock(Lfi/dy/masa/litematica/render/schematic/BlockModelRendererSchematic;Lnet/minecraft/client/renderer/block/BlockAndTintGetter;Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/phys/Vec3;Lfi/dy/masa/litematica/render/schematic/IBlockOutputSchematic;)Z"),
+                    target = "Lfi/dy/masa/litematica/render/IWorldSchematicRenderer;renderBlock(Lfi/dy/masa/litematica/render/schematic/block/BlockModelRendererSchematic;Lnet/minecraft/client/renderer/block/BlockAndTintGetter;Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/phys/Vec3;Lfi/dy/masa/litematica/render/schematic/block/IBlockOutputSchematic;)Z"),
             require = 0, allow = 1)
     private boolean layerlist$plantWithoutPot(IWorldSchematicRenderer renderer, BlockModelRendererSchematic modelRenderer,
             BlockAndTintGetter world, BlockState schematic, BlockPos pos, Vec3 offset, IBlockOutputSchematic output,

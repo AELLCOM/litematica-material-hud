@@ -99,6 +99,10 @@ public class LayerListClient implements ClientModInitializer
         SchematicsModule.init();
         // Отрисовщик полотен карточки узорного флага — вместе с отрисовщиком GUI игры
         com.aell.layerlist.hud.BannerFlags.register();
+        // Колёсико листает карточку узорного флага раньше экрана контейнера
+        com.aell.layerlist.hud.BannerCard.register();
+        // 26.4: Tab, Enter, пробел и стрелки в наших экранах не прячут курсор (см. MouseMode)
+        com.aell.layerlist.shaded.ui.kit.MouseMode.register("com.aell.layerlist.");
 
         StorageIndex.getInstance().load();
         com.aell.layerlist.storage.ChosenStorages.getInstance().load();

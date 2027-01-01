@@ -85,15 +85,21 @@ public class ZfButton extends ButtonGeneric
         this.pressedAt = System.currentTimeMillis();
     }
 
+    /**
+     * {@code focused} не используем. MaLiLib 0.30 передавал сюда «мышь была над кнопкой кадр назад», и вид кнопки
+     * под курсором на этом построен; MaLiLib 0.31 передаёт «кнопка в фокусе» (последняя нажатая) — с ним нажатая
+     * кнопка осталась бы подсвеченной до следующего клика. Прежнее значение берём сами.
+     */
     @Override
-    public void render(GuiContext ctx, int mouseX, int mouseY, boolean selected)
+    public void render(GuiContext ctx, boolean focused)
     {
         if (! this.visible)
         {
             return;
         }
 
-        this.hovered = this.isMouseOver(mouseX, mouseY);
+        boolean selected = this.hovered;
+        this.hovered = this.isMouseOver(ctx.mouseX(), ctx.mouseY());
 
         boolean live = this.hovered && this.enabled;
         float hoverValue = this.hover.update(live);

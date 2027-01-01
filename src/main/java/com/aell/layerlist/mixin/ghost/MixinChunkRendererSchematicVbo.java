@@ -9,14 +9,14 @@ import com.aell.layerlist.ghost.PartyGhosts;
 import com.aell.layerlist.ghost.PortalGhosts;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.sugar.Local;
-import fi.dy.masa.litematica.render.schematic.BlockModelRendererSchematic;
-import fi.dy.masa.litematica.render.schematic.ChunkCacheSchematic;
+import fi.dy.masa.litematica.render.schematic.block.BlockModelRendererSchematic;
+import fi.dy.masa.litematica.render.schematic.cache.ChunkCacheSchematic;
 import fi.dy.masa.litematica.render.schematic.ChunkMeshDataSchematic;
 import fi.dy.masa.litematica.render.schematic.ChunkRenderDataSchematic;
-import fi.dy.masa.litematica.render.schematic.ChunkRenderDispatcherBuffers;
+import fi.dy.masa.litematica.render.schematic.ChunkRenderDispatcherBufferPack;
 import fi.dy.masa.litematica.render.schematic.ChunkRendererSchematicVbo;
-import fi.dy.masa.litematica.render.schematic.FluidModelRendererSchematic;
-import fi.dy.masa.litematica.render.schematic.IBlockOutputSchematic;
+import fi.dy.masa.litematica.render.schematic.block.FluidModelRendererSchematic;
+import fi.dy.masa.litematica.render.schematic.block.IBlockOutputSchematic;
 import fi.dy.masa.malilib.util.position.LayerRange;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
@@ -50,7 +50,7 @@ public abstract class MixinChunkRendererSchematicVbo
     @Shadow
     protected abstract void renderBlocksAndOverlay(BlockModelRendererSchematic blockRenderer,
             FluidModelRendererSchematic fluidRenderer, BlockPos pos, ChunkRenderDataSchematic data,
-            ChunkMeshDataSchematic chunkMeshData, ChunkRenderDispatcherBuffers pack, IBlockOutputSchematic blockOutput,
+            ChunkMeshDataSchematic chunkMeshData, ChunkRenderDispatcherBufferPack pack, IBlockOutputSchematic blockOutput,
             Vec3 offset, VisGraph visGraph);
 
     // Режим «голограммы по инвентарю»: позиция, чей блок схемы не закрыт предметами игрока, не
@@ -139,10 +139,10 @@ public abstract class MixinChunkRendererSchematicVbo
     // и все фильтры выше (инвентарь, «без опоры») действуют и на них
     @Inject(method = "rebuildChunk",
             at = @At(value = "INVOKE",
-                    target = "Lfi/dy/masa/litematica/render/schematic/BlockModelRendererSchematic;disableCache()V"),
+                    target = "Lfi/dy/masa/litematica/render/schematic/block/BlockModelRendererSchematic;disableCache()V"),
             require = 0, allow = 1)
     private void layerlist$renderSupportCells(CallbackInfo ci,
-            @Local(argsOnly = true) ChunkRenderDispatcherBuffers pack,
+            @Local(argsOnly = true) ChunkRenderDispatcherBufferPack pack,
             @Local LayerRange range,
             @Local BlockModelRendererSchematic blockRenderer,
             @Local ChunkRenderDataSchematic data,

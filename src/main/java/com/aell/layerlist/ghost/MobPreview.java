@@ -6,13 +6,17 @@ import fi.dy.masa.malilib.render.GuiContext;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.screens.inventory.InventoryScreen;
+import net.minecraft.client.renderer.entity.state.EntityRenderState;
+import net.minecraft.client.renderer.entity.state.LivingEntityRenderState;
 import net.minecraft.util.Util;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Pose;
 import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
 
 /**
  * Курица в 3D у строки «Мобы в голограммах»: настоящая модель игры, как игрок в инвентаре, стоит вполоборота и покачивается.
@@ -96,8 +100,30 @@ public final class MobPreview implements Model.Preview
 
         try
         {
-            InventoryScreen.extractEntityInInventoryFollowsMouse(ctx, x, rowTop, x + WIDTH, rowTop + Ui.ROW_H, SIZE,
-                    DROP, lookX, lookY, this.mob);
+            // С 26.4 ванильный метод портрета берёт курсор из кадра, а не из параметров, и центр считает по высоте
+            // глаз — поворот и постановку задаём сами, той же формулой, что была у игрока в инвентаре в 26.3
+            EntityRenderState state = mc.getEntityRenderDispatcher().getRenderer(this.mob).createRenderState(this.mob, 1.0F);
+            state.shadowPieces.clear();
+            state.outlineColor = 0;
+
+            float xAngle = (float) Math.atan((cx - lookX) / 40.0F);
+            float yAngle = (float) Math.atan((cy - lookY) / 40.0F);
+            Quaternionf rotation = new Quaternionf().rotateZ((float) Math.PI);
+            Quaternionf xRotation = new Quaternionf().rotateX(yAngle * 20.0F * ((float) Math.PI / 180.0F));
+            rotation.mul(xRotation);
+
+            if (state instanceof LivingEntityRenderState living)
+            {
+                living.bodyRot = 180.0F + xAngle * 20.0F;
+                living.yRot = xAngle * 20.0F;
+                living.xRot = living.pose != Pose.FALL_FLYING ? -yAngle * 20.0F : 0.0F;
+                living.boundingBoxWidth /= living.scale;
+                living.boundingBoxHeight /= living.scale;
+                living.scale = 1.0F;
+            }
+
+            ctx.entity(state, SIZE, new Vector3f(0.0F, state.boundingBoxHeight / 2.0F + DROP, 0.0F), rotation, xRotation,
+                    x, rowTop, x + WIDTH, rowTop + Ui.ROW_H);
         }
         catch (RuntimeException | LinkageError e)
         {

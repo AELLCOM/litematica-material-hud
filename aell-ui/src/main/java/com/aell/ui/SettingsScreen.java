@@ -892,7 +892,7 @@ public class SettingsScreen extends GuiBase
     }
 
     @Override
-    protected void drawScreenBackground(GuiContext ctx, int mouseX, int mouseY)
+    protected void drawScreenBackground(GuiContext ctx)
     {
         if (this.builtLayout != null && this.builtLayout != layoutMode())
         {
@@ -926,15 +926,18 @@ public class SettingsScreen extends GuiBase
     }
 
     @Override
-    protected void drawTitle(GuiContext ctx, int mouseX, int mouseY, float partialTicks)
+    protected void drawTitle(GuiContext ctx)
     {
     }
 
     @Override
-    protected void drawContents(GuiContext ctx, int mouseX, int mouseY, float partialTicks)
+    protected void drawContents(GuiContext ctx)
     {
         // Без этого 26.3 букв не шлёт вовсе (SDL ждёт просьбы о вводе текста): ни поиск, ни числа не печатались
         TextFocus.take(this);
+        int mouseX = ctx.mouseX();
+        int mouseY = ctx.mouseY();
+
         this.drawHeader(ctx, mouseX, mouseY);
         this.drawTabs(ctx, mouseX, mouseY);
         this.drawStatus(ctx, mouseX, mouseY);
@@ -2140,8 +2143,11 @@ public class SettingsScreen extends GuiBase
     }
 
     @Override
-    protected void drawButtonHoverTexts(GuiContext ctx, int mouseX, int mouseY, float partialTicks)
+    protected void drawHoverTexts(GuiContext ctx)
     {
+        int mouseX = ctx.mouseX();
+        int mouseY = ctx.mouseY();
+
         Row row = this.rowAt(mouseX, mouseY);
         Object target = this.tipTarget(row);
 

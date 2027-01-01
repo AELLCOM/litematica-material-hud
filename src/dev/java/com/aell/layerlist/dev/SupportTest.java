@@ -626,7 +626,7 @@ public final class SupportTest implements CovJob
             {
                 // Клавиша панели в открытом инвентаре — настоящим путём клавиатуры (KeyboardHandler)
                 int key = LayerListConfigs.TOGGLE_HUD.getKeybind().getKeys().get(0);
-                var event = new net.minecraft.client.input.KeyEvent(key, 0, 0);
+                var event = new net.minecraft.client.input.KeyEvent(key, 0, 0, false);
                 mc.keyboardHandler.keyPress(mc.getWindow().handle(), com.mojang.blaze3d.platform.InputConstants.PRESS, event);
                 mc.keyboardHandler.keyPress(mc.getWindow().handle(), com.mojang.blaze3d.platform.InputConstants.RELEASE, event);
                 boolean hidden = ! LayerListConfigs.HUD_ENABLED;
@@ -784,16 +784,18 @@ public final class SupportTest implements CovJob
 
         try
         {
-            var field = net.minecraft.client.gui.screens.recipebook.RecipeBookComponent.class.getDeclaredField("tabButtons");
+            // 26.4: вкладки книги — обычная панель вкладок (TabNavigationBar) с кнопками-виджетами
+            var field = net.minecraft.client.gui.screens.recipebook.RecipeBookComponent.class.getDeclaredField("tabBar");
             field.setAccessible(true);
 
-            for (Object o : (List<?>) field.get(book))
+            if (field.get(book) instanceof net.minecraft.client.gui.components.events.ContainerEventHandler bar)
             {
-                var tab = (net.minecraft.client.gui.screens.recipebook.RecipeBookTabButton) o;
-
-                if (tab.visible)
+                for (Object o : bar.children())
                 {
-                    tabsLeft = Math.min(tabsLeft, tab.getX() - 2);
+                    if (o instanceof net.minecraft.client.gui.components.AbstractWidget tab && tab.isVisible())
+                    {
+                        tabsLeft = Math.min(tabsLeft, tab.getX() - 2);
+                    }
                 }
             }
         }
@@ -826,6 +828,18 @@ public final class SupportTest implements CovJob
         int left = com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_LEFT;
         mc.mouseHandler.onButton(window.handle(), new MouseButtonInfo(left, 0), com.mojang.blaze3d.platform.InputConstants.PRESS);
         mc.mouseHandler.onButton(window.handle(), new MouseButtonInfo(left, 0), com.mojang.blaze3d.platform.InputConstants.RELEASE);
+    }
+
+    /**
+     * Колёсико настоящим событием мыши в точке экрана (координаты GUI): так прокрутку видят и события Fabric, через
+     * которые с 26.4 её получает карточка узорного флага. Знак как у {@code Screen.mouseScrolled}: минус — вниз.
+     */
+    static void scroll(Minecraft mc, double guiX, double guiY, double amount)
+    {
+        if (moveMouse(mc, guiX, guiY))
+        {
+            mc.mouseHandler.onScroll(mc.getWindow().handle(), 0.0D, amount);
+        }
     }
 
     /** Курсор в точку экрана (координаты GUI). */

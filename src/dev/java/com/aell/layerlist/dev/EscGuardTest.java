@@ -121,7 +121,7 @@ public final class EscGuardTest implements CovJob
     /** Нажатие и отпускание Esc через обработчик клавиатуры игры — как настоящая клавиша. */
     static void esc(Minecraft mc)
     {
-        KeyEvent event = new KeyEvent(InputConstants.KEY_ESCAPE, 0x1B, 0);
+        KeyEvent event = new KeyEvent(InputConstants.KEY_ESCAPE, 0x1B, 0, false);
         mc.keyboardHandler.keyPress(mc.getWindow().handle(), InputConstants.PRESS, event);
         mc.keyboardHandler.keyPress(mc.getWindow().handle(), InputConstants.RELEASE, event);
     }

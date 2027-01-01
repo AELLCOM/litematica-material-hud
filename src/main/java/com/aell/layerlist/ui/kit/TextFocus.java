@@ -130,7 +130,7 @@ public final class TextFocus
         }
         else
         {
-            overlay.extractRenderState(ctx, -1, -1, 0.0F);
+            overlay.extractRenderState(ctx);
         }
     }
 }

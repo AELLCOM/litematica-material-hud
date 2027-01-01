@@ -2,6 +2,7 @@ package com.aell.layerlist.ui;
 
 import fi.dy.masa.malilib.gui.GuiBase;
 import fi.dy.masa.malilib.gui.button.ButtonBase;
+import fi.dy.masa.malilib.gui.button.IButtonActionHandler;
 import fi.dy.masa.malilib.gui.button.IButtonActionListener;
 import fi.dy.masa.malilib.render.GuiContext;
 import java.util.ArrayList;
@@ -115,14 +116,16 @@ public abstract class ZfScreen extends GuiBase
     {
         ZfButton button = new ZfButton(x, y, width, height, label);
 
-        this.addButton(button, (b, mouseButton) -> {
+        // Явный IButtonActionListener: обработчик MaLiLib 0.31 возвращает «обработано», а старый интерфейс отвечает «да» сам
+        IButtonActionListener listener = (b, mouseButton) -> {
             if (b instanceof ZfButton zf)
             {
                 zf.flash();
             }
 
             action.run();
-        });
+        };
+        this.addButton(button, listener);
 
         return button;
     }
@@ -148,14 +151,14 @@ public abstract class ZfScreen extends GuiBase
     }
 
     @Override
-    protected void drawScreenBackground(GuiContext ctx, int mouseX, int mouseY)
+    protected void drawScreenBackground(GuiContext ctx)
     {
         Draw.screen(ctx, this.width, this.height);
         Draw.panel(ctx, this.panelX, this.panelY, this.panelWidth, this.panelHeight);
     }
 
     @Override
-    protected void drawTitle(GuiContext ctx, int mouseX, int mouseY, float partialTicks)
+    protected void drawTitle(GuiContext ctx)
     {
         if (! this.crumb.isEmpty() && this.panelY >= 20)
         {
@@ -215,8 +218,11 @@ public abstract class ZfScreen extends GuiBase
     }
 
     @Override
-    protected void drawButtonHoverTexts(GuiContext ctx, int mouseX, int mouseY, float partialTicks)
+    protected void drawHoverTexts(GuiContext ctx)
     {
+        int mouseX = ctx.mouseX();
+        int mouseY = ctx.mouseY();
+
         if (this.switcher != null)
         {
             this.switcher.render(ctx, mouseX, mouseY);
@@ -229,9 +235,9 @@ public abstract class ZfScreen extends GuiBase
 
         for (ButtonBase button : this.hoverable)
         {
-            if (button.hasHoverText() && button.isMouseOver())
+            if (button.hasHoverText(mouseX, mouseY) && button.isMouseOver())
             {
-                drawTip(ctx, this.font, button.getHoverStrings(), mouseX, mouseY, this.width, this.height);
+                drawTip(ctx, this.font, button.getHoverStrings(mouseX, mouseY), mouseX, mouseY, this.width, this.height);
                 return;
             }
         }
@@ -268,8 +274,17 @@ public abstract class ZfScreen extends GuiBase
         }
     }
 
+    /**
+     * MaLiLib 0.31 после клика держит кнопку «в фокусе» и сам рисует её подсказку поверх экрана
+     * ({@code postRenderHovered}). Подсказки здесь свои ({@link #drawHoverTexts}) — второй, чужого вида, не нужно.
+     */
     @Override
-    public <T extends ButtonBase> T addButton(T button, IButtonActionListener listener)
+    protected void drawHoveredWidget(GuiContext ctx)
+    {
+    }
+
+    @Override
+    public <T extends ButtonBase> T addButton(T button, IButtonActionHandler listener)
     {
         this.hoverable.add(button);
 

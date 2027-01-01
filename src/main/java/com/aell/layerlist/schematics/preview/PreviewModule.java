@@ -1,5 +1,6 @@
 package com.aell.layerlist.schematics.preview;
 
+import com.aell.layerlist.ui.kit.GpuImages;
 import com.mojang.blaze3d.platform.NativeImage;
 import java.util.Collections;
 import java.util.Set;
@@ -9,11 +10,10 @@ import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.fabricmc.fabric.api.client.rendering.v1.InvalidateRenderStateCallback;
 import net.fabricmc.fabric.api.client.rendering.v1.PictureInPictureRendererRegistry;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.renderer.pipeline.RenderPipelines;
+import net.minecraft.client.renderer.pipeline.variant.BlockRenderPipelineVariant;
 import net.minecraft.client.renderer.rendertype.RenderSetup;
 import net.minecraft.client.renderer.rendertype.RenderType;
-import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.resources.Identifier;
 import org.jetbrains.annotations.Nullable;
 
@@ -102,7 +102,7 @@ public final class PreviewModule
         if (flatTextureReady)
         {
             flatTextureReady = false;
-            Minecraft.getInstance().getTextureManager().release(FLAT_TEXTURE);
+            GpuImages.release(FLAT_TEXTURE);
         }
     }
 
@@ -116,7 +116,9 @@ public final class PreviewModule
 
         if (type == null)
         {
-            type = RenderType.create("layerlist_schematic_preview_flat", RenderSetup.builder(RenderPipelines.SOLID_BLOCK)
+            // Тот же конвейер, что у ванильного solid_moving_block (с 26.4 конвейеры собираются из параметров)
+            type = RenderType.create("layerlist_schematic_preview_flat", RenderSetup.nonOitBuilder(
+                            RenderPipelines.block(new RenderPipelines.BlockParameters(BlockRenderPipelineVariant.SOLID, null)))
                     .useLightmap()
                     .withTexture("Sampler0", FLAT_TEXTURE)
                     .createRenderSetup());
@@ -136,7 +138,7 @@ public final class PreviewModule
 
         NativeImage image = new NativeImage(FLAT_TEXTURE_SIZE, FLAT_TEXTURE_SIZE, false);
         image.fillRect(0, 0, FLAT_TEXTURE_SIZE, FLAT_TEXTURE_SIZE, WHITE);
-        Minecraft.getInstance().getTextureManager().register(FLAT_TEXTURE, new DynamicTexture(FLAT_TEXTURE::toString, image));
+        GpuImages.register(FLAT_TEXTURE, image, null);
         flatTextureReady = true;
     }
 }

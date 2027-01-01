@@ -1,13 +1,12 @@
 package com.aell.layerlist.mixin.ghost;
 
 import fi.dy.masa.litematica.render.IWorldSchematicRenderer;
-import fi.dy.masa.litematica.render.schematic.ChunkCacheSchematic;
+import fi.dy.masa.litematica.render.schematic.cache.ChunkCacheSchematic;
 import fi.dy.masa.litematica.render.schematic.ChunkMeshDataSchematic;
 import fi.dy.masa.litematica.render.schematic.ChunkRenderDataSchematic;
-import fi.dy.masa.litematica.render.schematic.ChunkRenderDispatcherBuffers;
+import fi.dy.masa.litematica.render.schematic.ChunkRenderDispatcherBufferPack;
 import fi.dy.masa.litematica.render.schematic.ChunkRenderTaskSchematic;
 import fi.dy.masa.litematica.render.schematic.ChunkRendererSchematicVbo;
-import fi.dy.masa.litematica.render.schematic.OverlayRenderType;
 import fi.dy.masa.litematica.world.WorldSchematic;
 import fi.dy.masa.malilib.util.position.IntBoundingBox;
 import java.util.EnumSet;
@@ -53,8 +52,9 @@ public interface IMixinChunkRendererSchematicVbo
     @Accessor("clientWorldView")
     void layerlist$setClientView(ChunkCacheSchematic view);
 
+    /** Виды подсветки ({@link com.aell.layerlist.ghost.OverlayKinds}): имя их типа у разных Litematica разное. */
     @Accessor("existingOverlays")
-    EnumSet<OverlayRenderType> layerlist$overlays();
+    EnumSet<?> layerlist$overlays();
 
     @Accessor("hasOverlay")
     void layerlist$setHasOverlay(boolean value);
@@ -69,7 +69,7 @@ public interface IMixinChunkRendererSchematicVbo
     void layerlist$rebuildWorldView();
 
     @Invoker("rebuildChunk")
-    void layerlist$rebuildChunk(ChunkRenderTaskSchematic task, ChunkRenderDispatcherBuffers pack);
+    void layerlist$rebuildChunk(ChunkRenderTaskSchematic task, ChunkRenderDispatcherBufferPack pack);
 
     @Invoker("addBlockEntity")
     void layerlist$addBlockEntity(BlockState state, BlockPos pos, ChunkMeshDataSchematic meshes);

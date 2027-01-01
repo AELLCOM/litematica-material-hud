@@ -302,8 +302,11 @@ public class GuiHudPosition extends ZfScreen
     }
 
     @Override
-    protected void drawContents(GuiContext ctx, int mouseX, int mouseY, float partialTicks)
+    protected void drawContents(GuiContext ctx)
     {
+        int mouseX = ctx.mouseX();
+        int mouseY = ctx.mouseY();
+
         int[] size = LayerHudRenderer.getPanelScreenSize();
         int x = this.shownX(size);
         int y = this.shownY(size);

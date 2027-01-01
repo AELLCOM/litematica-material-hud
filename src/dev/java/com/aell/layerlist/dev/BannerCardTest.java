@@ -264,15 +264,26 @@ public final class BannerCardTest implements CovJob
                 // Восемь узоров: основа, восемь красителей, семь предметов-узоров, станок = 17 строк → 4 страницы + 8 шагов
                 this.check("флаг с восемью узорами — 12 страниц", "страница 1/12".equals(BannerCard.state()), BannerCard.state());
                 this.shot(mc, "5 флаг с восемью узорами");
+                // 26.4: курсор на флаге (не на карточке), стрелка нажата и отпущена — и дальше ничего не трогаем
+                this.then(() -> this.key(mc, InputConstants.KEY_RIGHT), 900L);
+            }
+            case 13 ->
+            {
+                // Дольше BannerCard.LINGER_MS после отпускания: «ввод с клавиатуры» спрятал бы курсор, ячейка под
+                // ним перестала бы считаться наведённой — и карточка закрылась бы
+                this.check("стрелка над флагом: карточка открыта и после отпускания клавиши",
+                        "страница 2/12".equals(BannerCard.state()), BannerCard.state());
+                this.check("стрелка над флагом: игра осталась в режиме мыши (курсор не спрятан)",
+                        mc.getLastInputType().isMouse(), String.valueOf(mc.getLastInputType()));
                 this.then(() ->
                 {
-                    for (int i = 0; i < 11; ++i)
+                    for (int i = 0; i < 10; ++i)
                     {
                         this.scroll(mc, 9, -1.0D);
                     }
                 }, 900L);
             }
-            case 13 ->
+            case 14 ->
             {
                 this.check("долистали до восьмого шага", "страница 12/12".equals(BannerCard.state()), BannerCard.state());
                 this.shot(mc, "6 шаг сверх шести узоров станка");
@@ -284,7 +295,7 @@ public final class BannerCardTest implements CovJob
                     }
                 }, 900L);
             }
-            case 14 ->
+            case 15 ->
             {
                 this.check("колёсико вверх листает назад", "страница 3/12".equals(BannerCard.state()), BannerCard.state());
                 double[] row = BannerCard.firstInfoSpot(0);
@@ -294,7 +305,7 @@ public final class BannerCardTest implements CovJob
                     SupportTest.moveMouse(mc, row[0], row[1]);
                 }
             }
-            case 15 ->
+            case 16 ->
             {
                 double[] row = BannerCard.firstInfoSpot(0);
 
@@ -303,15 +314,15 @@ public final class BannerCardTest implements CovJob
                     SupportTest.click(mc, row[0], row[1]);
                 }
             }
-            case 16 ->
+            case 17 ->
             {
                 this.check("строка предмета-узора в «Что нужно» открывает «Как получить»",
                         BannerCard.state().contains("как получить:"), BannerCard.state());
                 this.shot(mc, "7 как получить из списка");
                 this.then(() -> SupportTest.moveMouse(mc, 4.0D, 4.0D), 900L);
             }
-            case 17 -> this.hover(mc, 2);
-            case 18 ->
+            case 18 -> this.hover(mc, 2);
+            case 19 ->
             {
                 this.check("простой флаг без узоров — карточки нет, подсказка обычная", BannerCard.bounds() == null
                         && ! BannerCard.hidesTooltip(mc.gui.screen()), BannerCard.state());
@@ -322,8 +333,8 @@ public final class BannerCardTest implements CovJob
                     SupportTest.moveMouse(mc, 4.0D, 4.0D);
                 }, 600L);
             }
-            case 19 -> this.hover(mc, 0);
-            case 20 ->
+            case 20 -> this.hover(mc, 0);
+            case 21 ->
             {
                 this.check("настройка выключена — карточки нет и у узорного флага", BannerCard.bounds() == null, BannerCard.state());
                 LayerListConfigs.BANNER_CARD.setBooleanValue(true);
@@ -333,7 +344,7 @@ public final class BannerCardTest implements CovJob
                         new net.minecraft.world.phys.BlockHitResult(net.minecraft.world.phys.Vec3.atCenterOf(this.chest).add(0, 0, 0.5),
                                 net.minecraft.core.Direction.SOUTH, this.chest, false)), 2500L);
             }
-            case 21 ->
+            case 22 ->
             {
                 this.check("окно сундука открыто", mc.gui.screen() instanceof AbstractContainerScreen<?>
                         && ! (mc.gui.screen() instanceof InventoryScreen), String.valueOf(mc.gui.screen()));
@@ -345,7 +356,7 @@ public final class BannerCardTest implements CovJob
                     SupportTest.moveMouse(mc, at[0], at[1]);
                 }
             }
-            case 22 ->
+            case 23 ->
             {
                 this.check("в сундуке карточка открывается так же", "страница 1/5".equals(BannerCard.state()), BannerCard.state());
                 this.check("в сундуке подсказку предмета карточка заменяет", BannerCard.hidesTooltip(mc.gui.screen()), "");
@@ -353,12 +364,12 @@ public final class BannerCardTest implements CovJob
 
                 if (at != null && mc.gui.screen() != null)
                 {
-                    mc.gui.screen().mouseScrolled(at[0], at[1], 0.0D, -1.0D);
-                    mc.gui.screen().mouseScrolled(at[0], at[1], 0.0D, -1.0D);
-                    mc.gui.screen().mouseScrolled(at[0], at[1], 0.0D, -1.0D);
+                    SupportTest.scroll(mc, at[0], at[1], -1.0D);
+                    SupportTest.scroll(mc, at[0], at[1], -1.0D);
+                    SupportTest.scroll(mc, at[0], at[1], -1.0D);
                 }
             }
-            case 23 ->
+            case 24 ->
             {
                 this.check("в сундуке колёсико листает карточку", "страница 4/5".equals(BannerCard.state()), BannerCard.state());
                 this.shot(mc, "9 сундук — шаг 2");
@@ -373,7 +384,7 @@ public final class BannerCardTest implements CovJob
                     }
                 }, 900L);
             }
-            case 24 ->
+            case 25 ->
             {
                 this.check("Shift и щелчок мимо карточки — карточка спрятана", BannerCard.bounds() == null
                         && BannerCard.TestHooks.quiet(), BannerCard.state());
@@ -384,24 +395,24 @@ public final class BannerCardTest implements CovJob
                     SupportTest.moveMouse(mc, at[0], at[1]);
                 }
             }
-            case 25 ->
+            case 26 ->
             {
                 this.check("пока Shift не отпущен, карточка не возвращается и у флага", BannerCard.bounds() == null
                         && ! BannerCard.hidesTooltip(mc.gui.screen()), BannerCard.state());
                 BannerCard.TestHooks.shift(false);
             }
-            case 26 ->
+            case 27 ->
             {
                 this.check("Shift отпущен — запрет снят, карточки по-прежнему нет", BannerCard.bounds() == null
                         && ! BannerCard.TestHooks.quiet(), BannerCard.state());
                 BannerCard.TestHooks.shift(true);
             }
-            case 27 ->
+            case 28 ->
             {
                 this.check("Shift зажат снова — карточка открылась", "страница 1/5".equals(BannerCard.state()), BannerCard.state());
                 BannerCard.TestHooks.shift(false);
             }
-            case 28 -> this.check("Shift отпущен — карточка закрыта сразу", BannerCard.bounds() == null
+            case 29 -> this.check("Shift отпущен — карточка закрыта сразу", BannerCard.bounds() == null
                     && ! BannerCard.hidesTooltip(mc.gui.screen()), BannerCard.state());
             default ->
             {
@@ -592,7 +603,7 @@ public final class BannerCardTest implements CovJob
 
         if (at != null && mc.gui.screen() != null)
         {
-            mc.gui.screen().mouseScrolled(at[0], at[1], 0.0D, amount);
+            SupportTest.scroll(mc, at[0], at[1], amount);
         }
     }
 
@@ -600,7 +611,11 @@ public final class BannerCardTest implements CovJob
     {
         if (mc.gui.screen() != null)
         {
-            mc.gui.screen().keyPressed(new KeyEvent(key, 0, 0));
+            // Настоящим событием клавиатуры: в 26.4 стрелка ещё и переводит игру в «ввод с клавиатуры» — карточка
+            // обязана это пережить (BannerCard.keepMouseInput)
+            KeyEvent event = new KeyEvent(key, 0, 0, false);
+            mc.keyboardHandler.keyPress(mc.getWindow().handle(), com.mojang.blaze3d.platform.InputConstants.PRESS, event);
+            mc.keyboardHandler.keyPress(mc.getWindow().handle(), com.mojang.blaze3d.platform.InputConstants.RELEASE, event);
         }
     }
 

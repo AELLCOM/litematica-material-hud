@@ -37,9 +37,9 @@ public class GuiConfigs extends SettingsScreen
      * экран открыт, ввод текста держит он целиком — иначе буквы до поиска не доходят.
      */
     @Override
-    protected void drawContents(GuiContext ctx, int mouseX, int mouseY, float partialTicks)
+    protected void drawContents(GuiContext ctx)
     {
-        super.drawContents(ctx, mouseX, mouseY, partialTicks);
+        super.drawContents(ctx);
         TextFocus.take(this);
     }
 

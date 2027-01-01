@@ -5,7 +5,8 @@ import java.util.Objects;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.client.renderer.texture.ExternalTextureProvider;
+import net.minecraft.client.renderer.texture.TextureResources;
 import net.minecraft.resources.Identifier;
 import org.jetbrains.annotations.Nullable;
 
@@ -13,14 +14,14 @@ import org.jetbrains.annotations.Nullable;
  * Картинка из массива ARGB в видеопамяти (встроенное превью Litematica в карточке и т. п.).
  * Держит одну текстуру на ключ: новый ключ — старая освобождается. Освобождать обязательно
  * ({@link #release()} при закрытии экрана): {@code TextureManager} сам не забывает
- * зарегистрированное.
+ * зарегистрированное, а с Minecraft 26.4 и не закрывает его — видеопамять отдаём сами.
  */
 @Environment(EnvType.CLIENT)
 public final class ImageTexture
 {
     private final Identifier id;
     private @Nullable Object key;
-    private boolean registered;
+    private @Nullable TextureResources resources;
 
     /** {@code id} — своё имя в пространстве мода, например {@code mod:path}. */
     public ImageTexture(Identifier id)
@@ -34,7 +35,7 @@ public final class ImageTexture
      */
     public @Nullable Identifier get(Object key, int @Nullable [] argb, int side)
     {
-        if (this.registered && Objects.equals(this.key, key))
+        if (this.resources != null && Objects.equals(this.key, key))
         {
             return this.id;
         }
@@ -46,31 +47,38 @@ public final class ImageTexture
             return null;
         }
 
-        NativeImage image = new NativeImage(side, side, false);
+        TextureResources made;
 
-        for (int y = 0; y < side; ++y)
+        // Картинка нужна только на время загрузки: пиксели сразу уходят в видеопамять
+        try (NativeImage image = new NativeImage(side, side, false))
         {
-            for (int x = 0; x < side; ++x)
+            for (int y = 0; y < side; ++y)
             {
-                image.setPixel(x, y, argb[y * side + x]);
+                for (int x = 0; x < side; ++x)
+                {
+                    image.setPixel(x, y, argb[y * side + x]);
+                }
             }
+
+            made = TextureResources.from2dImage(this.id::toString, image);
         }
 
-        // Конструктор сам загружает пиксели в видеопамять — поэтому сначала заполняем картинку
-        DynamicTexture texture = new DynamicTexture(this.id::toString, image);
-        Minecraft.getInstance().getTextureManager().register(this.id, texture);
+        Minecraft.getInstance().getTextureManager().registerProvider(this.id, new ExternalTextureProvider(made));
+        this.resources = made;
         this.key = key;
-        this.registered = true;
 
         return this.id;
     }
 
     public void release()
     {
-        if (this.registered)
+        TextureResources held = this.resources;
+
+        if (held != null)
         {
+            this.resources = null;
             Minecraft.getInstance().getTextureManager().release(this.id);
-            this.registered = false;
+            held.close();
         }
 
         this.key = null;

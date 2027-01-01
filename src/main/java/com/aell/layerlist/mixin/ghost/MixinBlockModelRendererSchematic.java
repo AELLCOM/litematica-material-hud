@@ -2,7 +2,7 @@ package com.aell.layerlist.mixin.ghost;
 
 import com.aell.layerlist.ghost.LeanInnerSides;
 import fi.dy.masa.litematica.data.DataManager;
-import fi.dy.masa.litematica.render.schematic.BlockModelRendererSchematic;
+import fi.dy.masa.litematica.render.schematic.block.BlockModelRendererSchematic;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.minecraft.core.BlockPos;
@@ -27,7 +27,7 @@ public abstract class MixinBlockModelRendererSchematic
     @Inject(method = "tessellateQuad", at = @At("HEAD"), cancellable = true, require = 0)
     private void layerlist$skipPotQuads(BlockAndTintGetter world, BlockState state, BlockPos pos,
             net.minecraft.client.resources.model.geometry.BakedQuad quad, fi.dy.masa.malilib.util.position.Vec3f offset,
-            fi.dy.masa.litematica.render.schematic.IBlockOutputSchematic out,
+            fi.dy.masa.litematica.render.schematic.block.IBlockOutputSchematic out,
             org.spongepowered.asm.mixin.injection.callback.CallbackInfo ci)
     {
         if (com.aell.layerlist.ghost.PotPlantRender.skips(quad))

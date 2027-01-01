@@ -1080,7 +1080,7 @@ public final class PartyTest implements CovJob
             return null;
         }
 
-        return message.visit((style, text) -> joins(style) ? Optional.of(style) : Optional.<Style>empty(), Style.EMPTY)
+        return message.visitUnbounded((style, text) -> joins(style) ? Optional.of(style) : Optional.<Style>empty(), Style.EMPTY)
                 .orElse(null);
     }
 
@@ -1299,7 +1299,7 @@ public final class PartyTest implements CovJob
     /** Стрелка через KeyboardHandler — тот же путь, что у настоящей клавиши. */
     private static void arrow(Minecraft mc, int key, int code)
     {
-        net.minecraft.client.input.KeyEvent event = new net.minecraft.client.input.KeyEvent(key, code, 0);
+        net.minecraft.client.input.KeyEvent event = new net.minecraft.client.input.KeyEvent(key, code, 0, false);
         mc.keyboardHandler.keyPress(mc.getWindow().handle(), com.mojang.blaze3d.platform.InputConstants.PRESS, event);
         mc.keyboardHandler.keyPress(mc.getWindow().handle(), com.mojang.blaze3d.platform.InputConstants.RELEASE, event);
     }

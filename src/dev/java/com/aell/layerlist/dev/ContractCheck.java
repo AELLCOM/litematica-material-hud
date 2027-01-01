@@ -671,7 +671,8 @@ public final class ContractCheck implements CovJob
     /** Каждое обращение через рефлексию к основному моду — здесь, с модулем (docs/MODULES.md). */
     private void reflective()
     {
-        // M02: MaterialListCompat ищет одну из двух сигнатур getMaterialList (0.29.1+ — семь аргументов, до — четыре)
+        // M02: MaterialListCompat ищет одну из трёх сигнатур getMaterialList (0.30.0+ — десять аргументов,
+        // 0.29.1–0.29.2 — семь, до — четыре)
         Class<?> lists = this.load("fi/dy/masa/litematica/materials/MaterialListUtils");
         boolean found = false;
 
@@ -680,13 +681,13 @@ public final class ContractCheck implements CovJob
             for (Method method : lists.getDeclaredMethods())
             {
                 found |= method.getName().equals("getMaterialList")
-                        && (method.getParameterCount() == 7 || method.getParameterCount() == 4)
+                        && (method.getParameterCount() == 10 || method.getParameterCount() == 7 || method.getParameterCount() == 4)
                         && List.class.isAssignableFrom(method.getReturnType());
             }
         }
 
-        this.record("MaterialListUtils.getMaterialList (7 или 4 аргумента)", "M02 Подсчёт материалов слоя (данные HUD)",
-                "отражение", found ? "есть" : "ни одной из двух сигнатур", found);
+        this.record("MaterialListUtils.getMaterialList (10, 7 или 4 аргумента)", "M02 Подсчёт материалов слоя (данные HUD)",
+                "отражение", found ? "есть" : "ни одной из трёх сигнатур", found);
 
         // M01: подавление HUD списка материалов Litematica читает уже заведённый список размещения, не заводя новый
         Class<?> placementClass = this.load("fi/dy/masa/litematica/schematic/placement/SchematicPlacement");
@@ -720,8 +721,9 @@ public final class ContractCheck implements CovJob
         this.record("GuiRenderLayer.useAllTab (по иерархии)", "M07 Настройки и GUI", "отражение",
                 tab ? "есть" : (layers == null ? "класса нет" : "метода нет"), tab);
 
-        // M21: кнопка «Material HUD» в главном меню Litematica читает приватные списки кнопок и виджетов malilib
-        // GuiBase — чтобы встать в свободную клетку и уйти из-под кнопок других модов (1.0.12)
+        // M21: кнопка «Material HUD» в главном меню Litematica читает приватный список виджетов malilib GuiBase —
+        // чтобы встать в свободную клетку и уйти из-под кнопок других модов (1.0.12). С malilib 0.31 кнопки лежат
+        // в том же списке widgets, отдельного buttons больше нет
         Class<?> guiBase = this.load("fi/dy/masa/malilib/gui/GuiBase");
         boolean buttons = false;
         boolean widgets = false;
@@ -735,9 +737,9 @@ public final class ContractCheck implements CovJob
             }
         }
 
-        this.record("GuiBase.buttons (список кнопок меню)", "M21 Вкладка «Схемы»: экран", "отражение",
-                buttons ? "есть" : (guiBase == null ? "класса нет" : "нет поля — кнопка «Material HUD» уйдёт в правый верхний угол"),
-                buttons);
+        this.record("GuiBase.buttons (список кнопок меню, до malilib 0.31)", "M21 Вкладка «Схемы»: экран", "отражение",
+                buttons ? "есть" : (guiBase == null ? "класса нет" : "поля нет — кнопки лежат в widgets (malilib 0.31)"),
+                buttons || widgets);
         this.record("GuiBase.widgets (виджеты меню)", "M21 Вкладка «Схемы»: экран", "отражение",
                 widgets ? "есть" : (guiBase == null ? "класса нет" : "нет поля — кнопка «Material HUD» может лечь на чужой виджет"),
                 widgets);
@@ -753,6 +755,8 @@ public final class ContractCheck implements CovJob
                 {"fi/dy/masa/malilib/render/RenderUtils", "drawRect", "строки и рамки останутся в цветах malilib"},
                 {"fi/dy/masa/malilib/render/RenderUtils", "drawOutlinedBox", "окна останутся в виде malilib"},
                 {"fi/dy/masa/malilib/render/RenderUtils", "drawHoverText", "подсказки останутся в виде malilib"},
+                {"fi/dy/masa/malilib/render/GuiContext", "drawRect", "строки и рамки останутся в цветах malilib (0.31)"},
+                {"fi/dy/masa/malilib/render/GuiContext", "drawOutlinedBox", "окна останутся в виде malilib (0.31)"},
                 {"fi/dy/masa/malilib/gui/GuiScrollBar", "render", "полосы прокрутки останутся белыми"},
                 {"net/minecraft/client/gui/components/EditBox", "extractWidgetRenderState|renderWidget", "поля ввода останутся ванильными"},
                 {"fi/dy/masa/litematica/selection/SelectionManager", "openEditGui", "«Редактор региона» не поведёт во «Выделение»"}};

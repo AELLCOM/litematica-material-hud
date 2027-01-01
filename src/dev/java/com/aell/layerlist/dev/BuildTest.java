@@ -572,27 +572,13 @@ public final class BuildTest implements CovJob
                     this.frame.add(p.immutable());
                 }
             }
-            else if ((filter.isEmpty() || filter.contains(id)) && inPart(id))
+            else if (filter.isEmpty() || filter.contains(id))
             {
                 this.decor.add(p.immutable());
             }
         }
 
         return ! this.frame.isEmpty() || ! this.decor.isEmpty();
-    }
-
-    /** {@code LL_BUILD_PART=1/3} — стройка по частям: треть видов блоков за прогон, пары сундуков не разрываются. */
-    private static boolean inPart(String id)
-    {
-        String part = System.getenv("LL_BUILD_PART");
-
-        if (part == null || ! part.matches("\\d+/\\d+"))
-        {
-            return true;
-        }
-
-        String[] p = part.split("/");
-        return Math.floorMod(id.hashCode(), Integer.parseInt(p[1])) == Integer.parseInt(p[0]) - 1;
     }
 
     /** Снизу вверх (или сверху вниз), глубокие клетки (от открытой стороны дальше) первыми. */

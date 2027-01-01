@@ -1,6 +1,24 @@
 # Changelog
 
-## 1.0.53+26.3 — 28.12.2026: стройка по большой схеме без замираний
+## 1.0.54+26.4 — 30.12.2026: голограммы с Litematica 0.30.3
+
+**RU**
+
+**Голограммы снова видны с Litematica 0.30.3.** Если схема загружена, список материалов есть, а в мире пусто, — это было оно.
+
+- fix — с Litematica 0.30.3 голограмма схемы не рисовалась совсем, а в лог сыпалась ошибка `Mixin apply for mod layerlist failed`. Теперь мод работает с Litematica от 0.30.0 до 0.30.3.
+
+Поломка была только на Minecraft 26.4 и 26.4.1, поэтому для остальных версий игры остаётся 1.0.53.
+
+**EN**
+
+**Holograms are back with Litematica 0.30.3.** If your schematic was loaded and your material list was there, but nothing showed up in your world, this update fixes it.
+
+- fix — with Litematica 0.30.3 schematic holograms did not render at all, and your log kept filling with `Mixin apply for mod layerlist failed`. Material HUD now works with Litematica 0.30.0 through 0.30.3.
+
+Only Minecraft 26.4 and 26.4.1 were affected, so other game versions stay on 1.0.53.
+
+## 1.0.53+26.4 — 28.12.2026: стройка по большой схеме без замираний
 
 **RU**
 
@@ -22,7 +40,7 @@
 
 On very large schematics, supports from the next layer appear nearest first after you switch layers, not all at once.
 
-## 1.0.52+26.3 — 25.12.2026: проверка всего кода
+## 1.0.52+26.4 — 25.12.2026: проверка всего кода
 
 **RU**
 
@@ -34,6 +52,10 @@ On very large schematics, supports from the next layer appear nearest first afte
 
 - fix — тысячи сундуков, табличек и флагов в схеме больше не тормозят каждый кадр: в свежих сборках Litematica весь их список копировался заново на каждый добавленный блок.
 - fix — стена из сотен рамок или стоек в схеме больше не перебирается целиком для каждого чанка в каждом кадре.
+
+**Также пришло то, что раньше выходило только для других версий игры**
+
+- **«Не ставить блоки в воздух»** (вкладка Easy Place, раздел «Сервер и античит»; по умолчанию выключена). Блок ставится, только когда рядом с клеткой уже стоит другой блок: мод кликает по его грани, как при обычной стройке. Клетка без соседей ждёт.
 
 **Easy Place** (то же, что в Easy Place Fix+)
 
@@ -171,6 +193,10 @@ On very large schematics, supports from the next layer appear nearest first afte
 - fix — thousands of chests, signs and banners in a schematic no longer slow down every frame: recent Litematica builds copied the whole list again for each block added to it.
 - fix — a wall of hundreds of item frames or armor stands in a schematic is no longer searched through in full for every chunk in every frame.
 
+**Also new here: what was out only for other game versions**
+
+- **"No air placement"** ("Easy Place" tab, "Server and anticheat" section; off by default). A block is placed only when another block already stands next to the cell: the mod clicks that block's face, the way you build by hand. A cell with no neighbours waits.
+
 **Easy Place** (same as in Easy Place Fix+)
 
 - fix — with Easy Place mode on, a plain right click far from the schematic did not place blocks, open doors or let you eat a carrot: the mod took such clicks for its own and cancelled them. It leaves them alone now.
@@ -296,33 +322,21 @@ On very large schematics, supports from the next layer appear nearest first afte
 - fix — with Zone Focus installed, Easy Place's own aiming did not know about zones: it could place a block, an item frame, an armor stand or ice from a hidden zone you cannot see. A hidden zone is now hidden from it as well.
 - fix — item frames, paintings and armor stands from a hidden Zone Focus zone kept their blue outline although the hologram itself was hidden.
 
-## 1.0.51+26.3 — 23.12.2026
+## 1.0.51+26.4 — 22.12.2026
 
 **RU**
 
-- **«Не ставить блоки в воздух» — новая опция Easy Place** (вкладка Easy Place, раздел «Сервер и античит», строка обведена пунктиром; по умолчанию выключена). Обычный Easy Place кликает по самой пустой клетке, поэтому блок встаёт и там, где рядом нет ни одного блока. Игрок без модов так не может, и на многих серверах Easy Place запрещён именно из-за этого. С опцией блок ставится, только когда рядом с клеткой уже стоит другой блок: мод кликает по его грани, а не по пустой клетке. Сначала берётся грань, повёрнутая к вам; если такой нет — отвёрнутая. Клетка без соседей ждёт, а над хотбаром появляется «Нет опоры — в воздух блок не ставится». Плиты, ступени, брёвна, люки, факелы и кнопки встают в нужном положении, когда рядом есть подходящий для этого сосед: например, верхняя плита — от блока сбоку или сверху, но не от пола. Блок рядом с сундуком ставится с приседом, сундук при этом не открывается.
-- fix — **Числа в HUD больше не зависят от того, как Litematica сверяет предметы.** Мод сам считает, что у вас с собой: хватает — зелёное, часть — жёлтое, нет — красное. На Minecraft 26.4 эти числа сломало обновление Litematica: они оставались красными, хотя предметов хватало. В Litematica для 26.3 этой ошибки нет, поэтому сейчас ничего не поменяется; если такое же обновление выйдет и для 26.3, числа останутся верными.
-- Полезно знать: если у вас стоит Easy Place Fix+, обновите его до 1.0.24-beta.1 или новее — установку ведёт он, и со старыми его версиями опция не работает. Со старой версией строка опции в настройках неактивна.
+- fix — **Числа в HUD оставались красными, хотя предметов хватало.** Так было с Litematica 0.30.1 и 0.30.2: они по-новому сверяют предметы в инвентаре, и мод для каждого блока получал «с собой 0». Теперь мод считает сам: хватает — зелёное, часть — жёлтое, нет — красное. Работает и с Litematica 0.30.0, и с 0.30.1–0.30.2.
+- fix — **«Перенести всё необходимое» брала из сундука лишний блок, если такой же, но переименованный, уже лежал в инвентаре.** Причина та же, тоже только с Litematica 0.30.1 и новее.
+- Мод проверен на Minecraft 26.4.1.
 
 **EN**
 
-- **"No air placement" — a new Easy Place option** ("Easy Place" tab, "Server and anticheat" section, the row has a dashed frame; off by default). Stock Easy Place clicks the empty cell itself, so a block goes in even where nothing stands next to it. A player without mods cannot do that, and many servers ban Easy Place for exactly this reason. With the option on, a block is placed only when another block already stands next to the cell: the mod clicks that block's face, not the empty cell. It picks a face turned towards you; if there is none, it clicks one turned away. A cell with no neighbours waits, and "Nothing to place against — air placement is off" shows above the hotbar. Slabs, stairs, logs, trapdoors, torches and buttons come out the right way once a suitable neighbour is there: a top slab, for example, goes in from a block beside or above it, but not from the floor. A block next to a chest is placed with a sneak click, and the chest does not open.
-- fix — **The numbers in the HUD no longer depend on how Litematica matches items.** The mod now counts what you carry itself: enough — green, some — yellow, none — red. On Minecraft 26.4 a Litematica update broke these numbers, and they stayed red even when you had enough. Litematica for 26.3 does not have that problem, so nothing looks different for now; if the same change comes to 26.3, the numbers stay right.
-- Good to know: if you use Easy Place Fix+, update it to 1.0.24-beta.1 or newer — it drives the placement, and the option does not work with older versions of it. With an older one the option's row in the settings is inactive.
+- fix — **Numbers in the HUD stayed red even when you had enough items.** This happened with Litematica 0.30.1 and 0.30.2: they match inventory items in a new way, and the mod was told you carry 0 of every block. The mod now counts the items itself: enough — green, some — yellow, none — red. Works with Litematica 0.30.0 as well as 0.30.1–0.30.2.
+- fix — **"Move everything needed" took an extra block from the chest when you already carried the same block under a custom name.** Same cause, also only with Litematica 0.30.1 and newer.
+- Tested on Minecraft 26.4.1.
 
-## 1.0.51-beta.1+26.3 — 20.12.2026 (бета)
-
-**RU**
-
-- **«Не ставить блоки в воздух» — новая опция Easy Place** (вкладка Easy Place, раздел «Сервер и античит», строка обведена пунктиром; по умолчанию выключена). Обычный Easy Place кликает по самой пустой клетке, поэтому блок встаёт и там, где рядом нет ни одного блока. Игрок без модов так не может, и на многих серверах Easy Place запрещён именно из-за этого. С опцией блок ставится, только когда рядом с клеткой уже стоит другой блок: мод кликает по его грани, как при обычной стройке. Клетка без соседей ждёт, а над хотбаром появляется «Нет опоры — в воздух блок не ставится». Плиты, ступени, брёвна, люки, факелы и кнопки встают в нужном положении, когда рядом есть подходящий для этого сосед: например, верхняя плита — от блока сбоку или сверху, но не от пола. Блок рядом с сундуком ставится с приседом, сундук при этом не открывается.
-- Полезно знать: если у вас стоит Easy Place Fix+, обновите его до 1.0.24-beta.1 или новее — установку ведёт он, и опция работает только с этой версией. Со старой версией строка опции в настройках неактивна.
-
-**EN**
-
-- **"No air placement" — a new Easy Place option** ("Easy Place" tab, "Server and anticheat" section, the row has a dashed frame; off by default). Stock Easy Place clicks the empty cell itself, so a block goes in even where nothing stands next to it. A player without mods cannot do that, and many servers ban Easy Place for exactly this reason. With the option on, a block is placed only when another block already stands next to the cell: the mod clicks that block's face, the way you build by hand. A cell with no neighbours waits, and "Nothing to place against — air placement is off" shows above the hotbar. Slabs, stairs, logs, trapdoors, torches and buttons come out the right way once a suitable neighbour is there: a top slab, for example, goes in from a block beside or above it, but not from the floor. A block next to a chest is placed with a sneak click, and the chest does not open.
-- Good to know: if you use Easy Place Fix+, update it to 1.0.24-beta.1 or newer — it drives the placement, and the option works only with that version. With an older one the option's row in the settings is inactive.
-
-## 1.0.50+26.3 — 12.12.2026
+## 1.0.50+26.4 — 12.12.2026
 
 **RU**
 
@@ -331,6 +345,26 @@ On very large schematics, supports from the next layer appear nearest first afte
 **EN**
 
 - fix — **With Iris shaders on, the schematic preview failed to build: "Could not build the model: Maximum capacity of ByteBufferBuilder exceeded".** It showed up in the library, the "Selection" tab and other previews. While Iris renders the world with a shader pack on, it swaps the vertex format for everyone building block vertices, and the preview no longer fit its buffer. The mod now lays out the preview vertices itself, and Iris leaves them alone.
+
+## 1.0.49+26.4 — 10.12.2026
+
+**RU**
+
+- **Версия для Minecraft 26.4.** Тот же Material HUD 1.0.49, собранный под Minecraft 26.4: Litematica 0.30.0, MaLiLib 0.31.0, Fabric API 0.169.3, Fabric Loader 0.20.1 или новее. Всё, что есть в 1.0.49 для 26.3, работает так же.
+- **Новые блоки 26.4 — в списке материалов, в HUD и в Easy Place:** снежные кирпичи и плотные ледяные кирпичи (со ступеньками, плитами и оградами), кальцитовые ступеньки, плита, ограда и колонна, полированный кальцит и полированно-кальцитовые кирпичи (со ступеньками, плитами и оградами), резной плотный лёд, резной сланец душ, хрупкий лёд, сосулька и ледяной кристалл.
+- **Проигрыватель.** В 26.4 у него появилось новое состояние: игра включает его сама, когда над проигрывателем стоит хранилище. Easy Place ставит проигрыватель как раньше и не пытается подобрать это состояние взглядом.
+- **Грибы.** В 26.4 гриб можно поставить при любом освещении — Easy Place ставит их и на свету, как сама игра.
+- **Клавиши в инвентаре и в окнах мода.** В 26.4 игра прячет курсор, когда в меню нажимают Tab, Enter, пробел или стрелки. В окнах мода курсор остаётся на месте, а карточка «Рецепт флага при наведении» по-прежнему листается стрелками и колёсиком и не закрывается после нажатия стрелки.
+- Полезно знать: Zone Focus и Easy Place Fix+ для 26.4 нужны свои — 0.1.3+26.4 и 1.0.23+26.4. Syncmatica, Voxy, Chest Tracker и Litematica Plus LTS под 26.4 ещё не вышли, с ними эта сборка не проверялась.
+
+**EN**
+
+- **A build for Minecraft 26.4.** The same Material HUD 1.0.49, built for Minecraft 26.4: Litematica 0.30.0, MaLiLib 0.31.0, Fabric API 0.169.3, Fabric Loader 0.20.1 or newer. Everything in 1.0.49 for 26.3 works the same way.
+- **New 26.4 blocks — in the material list, in the HUD and in Easy Place:** snow bricks and packed ice bricks (with stairs, slabs and walls), calcite stairs, slab, wall and pillar, polished calcite and polished calcite bricks (with stairs, slabs and walls), chiseled packed ice, chiseled soulshale, brittle ice, icicles and ice crystals.
+- **Jukebox.** In 26.4 it has a new state which the game turns on by itself when a storage block stands above the jukebox. Easy Place places the jukebox as before and does not try to pick that state by aiming.
+- **Mushrooms.** In 26.4 a mushroom can be placed at any light level — Easy Place now places them in the light too, as the game does.
+- **Keys in the inventory and in the mod's windows.** In 26.4 the game hides the mouse cursor when you press Tab, Enter, Space or an arrow key in a menu. In the mod's windows the cursor stays where it is, and the "Banner recipe on hover" card still pages with the arrow keys and the mouse wheel and does not close after an arrow key.
+- Good to know: Zone Focus and Easy Place Fix+ need their own 26.4 builds — 0.1.3+26.4 and 1.0.23+26.4. Syncmatica, Voxy, Chest Tracker and Litematica Plus LTS are not out for 26.4 yet, so this build was not tested with them.
 
 ## 1.0.49+26.3 — 07.12.2026
 

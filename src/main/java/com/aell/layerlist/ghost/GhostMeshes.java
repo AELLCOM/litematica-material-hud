@@ -15,24 +15,23 @@ import fi.dy.masa.litematica.config.Configs;
 import fi.dy.masa.litematica.data.DataManager;
 import fi.dy.masa.litematica.render.LitematicaRenderer;
 import fi.dy.masa.litematica.render.schematic.ChunkRenderDataSchematic;
-import fi.dy.masa.litematica.render.schematic.ChunkRenderDispatcherBuffers;
+import fi.dy.masa.litematica.render.schematic.ChunkRenderDispatcherBufferPack;
 import fi.dy.masa.litematica.render.schematic.ChunkRenderDispatcherLitematica;
-import fi.dy.masa.litematica.render.schematic.ChunkRenderGpuDispatcher;
-import fi.dy.masa.litematica.render.schematic.ChunkRenderGpuUploader;
-import fi.dy.masa.litematica.render.schematic.ChunkRenderLayers;
+import fi.dy.masa.litematica.render.schematic.upload.ChunkRenderGpuDispatcher;
+import fi.dy.masa.litematica.render.schematic.upload.ChunkRenderGpuUploader;
 import fi.dy.masa.litematica.render.schematic.ChunkRenderTaskSchematic;
 import fi.dy.masa.litematica.render.schematic.ChunkRendererSchematicVbo;
-import fi.dy.masa.litematica.render.schematic.OverlayRenderType;
+import fi.dy.masa.litematica.render.schematic.buffers.MeshDataSchematic;
 import fi.dy.masa.litematica.schematic.placement.SchematicPlacementManager;
 import fi.dy.masa.litematica.world.WorldSchematic;
 import fi.dy.masa.malilib.util.position.IntBoundingBox;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.EnumSet;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Queue;
+import java.util.Set;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.LinkedBlockingQueue;
@@ -89,7 +88,7 @@ public final class GhostMeshes
      * Свои буферы сборки, не больше {@link #LIMIT}. У Litematica запас живёт в раздатчике колонок, а тот при каждом выходе
      * из мира выбрасывается вместе с буферами, не освобождая их память.
      */
-    private static final ArrayDeque<ChunkRenderDispatcherBuffers> PACKS = new ArrayDeque<>();
+    private static final ArrayDeque<ChunkRenderDispatcherBufferPack> PACKS = new ArrayDeque<>();
 
     private static boolean started;
     private static int failures;
@@ -110,7 +109,7 @@ public final class GhostMeshes
 
     public static boolean on()
     {
-        return LayerListConfigs.GHOST_BACKGROUND.getBooleanValue() && failures < MAX_FAILURES;
+        return LayerListConfigs.GHOST_BACKGROUND.getBooleanValue() && failures < MAX_FAILURES && OverlayKinds.known();
     }
 
     /** Колонку сейчас собирают или сортируют в фоне. */
@@ -508,7 +507,7 @@ public final class GhostMeshes
         /** Свой экземпляр сборщика: настоящий в это время рисуется и меняется на потоке рендера. */
         private final ChunkRendererSchematicVbo own;
         private final ChunkRenderTaskSchematic ownTask;
-        private final ChunkRenderDispatcherBuffers pack;
+        private final ChunkRenderDispatcherBufferPack pack;
         /** Клетки с сущностями блоков (сундуки, таблички): заводим их потом, на потоке рендера. */
         private final List<BlockPos> entities = new ArrayList<>();
 
@@ -520,7 +519,7 @@ public final class GhostMeshes
             Vec3 camera = dispatcher.getCameraPos();
             this.ownTask = new ChunkRenderTaskSchematic(own, ChunkRenderTaskSchematic.Type.REBUILD_CHUNK, () -> camera, 0.0D);
             ((IMixinChunkRenderTaskSchematic) this.ownTask).layerlist$setStatus(ChunkRenderTaskSchematic.Status.COMPILING);
-            ChunkRenderDispatcherBuffers spare = PACKS.poll();
+            ChunkRenderDispatcherBufferPack spare = PACKS.poll();
             this.pack = spare != null ? spare : ((IMixinChunkRenderDispatcherLitematica) dispatcher).layerlist$takePack();
         }
 
@@ -569,7 +568,7 @@ public final class GhostMeshes
 
             IMixinChunkRendererSchematicVbo shownIn = (IMixinChunkRendererSchematicVbo) this.real;
             ChunkRenderDataSchematic data = built.layerlist$data();
-            EnumSet<OverlayRenderType> overlays = shownIn.layerlist$overlays();
+            @SuppressWarnings("unchecked") Set<Object> overlays = (Set<Object>) (Set<?>) shownIn.layerlist$overlays();
             ((IMixinChunkRenderDataSchematic) this.shown).layerlist$clearAll();
             shownIn.layerlist$setData(data);
             overlays.clear();
@@ -604,9 +603,9 @@ public final class GhostMeshes
                 gpu.layerlist$clear();
             }
 
-            for (ChunkSectionLayer layer : ChunkRenderLayers.BLOCK_RENDER_LAYERS)
+            for (ChunkSectionLayer layer : OverlayKinds.layers())
             {
-                MeshData mesh = data.isBlockLayerEmpty(layer) ? null : meshes.layerlist$mesh(layer);
+                MeshDataSchematic mesh = data.isBlockLayerEmpty(layer) ? null : meshes.layerlist$mesh(layer);
 
                 if (mesh != null)
                 {
@@ -619,17 +618,17 @@ public final class GhostMeshes
                 }
             }
 
-            for (OverlayRenderType type : ChunkRenderLayers.TYPES)
+            for (Object kind : OverlayKinds.kinds())
             {
-                MeshData mesh = data.isOverlayTypeEmpty(type) ? null : meshes.layerlist$mesh(type);
+                MeshDataSchematic mesh = OverlayKinds.empty(data, kind) ? null : OverlayKinds.mesh(data.getMeshDataCache(), kind);
 
                 if (mesh != null)
                 {
-                    gpu.layerlist$upload(type, mesh, false);
+                    OverlayKinds.upload(uploader, kind, mesh, false);
                 }
                 else
                 {
-                    access.layerlist$unused(type);
+                    OverlayKinds.unused(data, kind);
                 }
             }
         }

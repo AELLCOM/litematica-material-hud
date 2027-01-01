@@ -4,8 +4,6 @@ import com.mojang.blaze3d.platform.NativeImage;
 import java.util.Objects;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.resources.Identifier;
 import org.jetbrains.annotations.Nullable;
 
@@ -56,9 +54,8 @@ public final class ImageTexture
             }
         }
 
-        // Конструктор сам загружает пиксели в видеопамять — поэтому сначала заполняем картинку
-        DynamicTexture texture = new DynamicTexture(this.id::toString, image);
-        Minecraft.getInstance().getTextureManager().register(this.id, texture);
+        // Пиксели уходят в видеопамять сразу — поэтому сначала заполняем картинку
+        GpuImages.register(this.id, image, null);
         this.key = key;
         this.registered = true;
 
@@ -69,7 +66,7 @@ public final class ImageTexture
     {
         if (this.registered)
         {
-            Minecraft.getInstance().getTextureManager().release(this.id);
+            GpuImages.release(this.id);
             this.registered = false;
         }
 

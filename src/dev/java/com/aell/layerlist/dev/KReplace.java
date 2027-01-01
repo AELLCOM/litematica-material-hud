@@ -3644,7 +3644,7 @@ final class KReplace
             case InputConstants.KEY_BACKSPACE -> '\b';
             default -> scancode | SCANCODE_MASK;
         };
-        KeyEvent event = new KeyEvent(scancode, keycode, 0);
+        KeyEvent event = new KeyEvent(scancode, keycode, 0, false);
         Minecraft.getInstance().keyboardHandler.keyPress(handle(), InputConstants.PRESS, event);
         Minecraft.getInstance().keyboardHandler.keyPress(handle(), InputConstants.RELEASE, event);
     }
@@ -3663,7 +3663,7 @@ final class KReplace
                 return;
             }
 
-            KeyEvent event = new KeyEvent(key[0], key[1], key[2]);
+            KeyEvent event = new KeyEvent(key[0], key[1], key[2], false);
             Minecraft.getInstance().keyboardHandler.keyPress(handle(), InputConstants.PRESS, event);
             Minecraft.getInstance().keyboardHandler.textInput(handle(), piece);
             Minecraft.getInstance().keyboardHandler.keyPress(handle(), InputConstants.RELEASE, event);

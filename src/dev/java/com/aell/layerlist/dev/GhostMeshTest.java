@@ -2,6 +2,7 @@ package com.aell.layerlist.dev;
 
 import com.aell.layerlist.config.LayerListConfigs;
 import com.aell.layerlist.ghost.GhostMeshes;
+import com.aell.layerlist.ghost.OverlayKinds;
 import com.aell.layerlist.mixin.ghost.IMixinChunkMeshDataSchematic;
 import com.aell.layerlist.mixin.ghost.IMixinChunkRenderDispatcherLitematica;
 import com.aell.layerlist.mixin.ghost.IMixinChunkRenderTaskSchematic;
@@ -11,12 +12,10 @@ import fi.dy.masa.litematica.config.Configs;
 import fi.dy.masa.litematica.data.DataManager;
 import fi.dy.masa.litematica.render.LitematicaRenderer;
 import fi.dy.masa.litematica.render.schematic.ChunkRenderDataSchematic;
-import fi.dy.masa.litematica.render.schematic.ChunkRenderDispatcherBuffers;
+import fi.dy.masa.litematica.render.schematic.ChunkRenderDispatcherBufferPack;
 import fi.dy.masa.litematica.render.schematic.ChunkRenderDispatcherLitematica;
-import fi.dy.masa.litematica.render.schematic.ChunkRenderLayers;
 import fi.dy.masa.litematica.render.schematic.ChunkRenderTaskSchematic;
 import fi.dy.masa.litematica.render.schematic.ChunkRendererSchematicVbo;
-import fi.dy.masa.litematica.render.schematic.OverlayRenderType;
 import fi.dy.masa.litematica.render.schematic.WorldRendererSchematic;
 import fi.dy.masa.litematica.schematic.LitematicaSchematic;
 import fi.dy.masa.litematica.schematic.container.LitematicaBlockStateContainer;
@@ -543,7 +542,7 @@ public final class GhostMeshTest implements CovJob
             List<ChunkRendererSchematicVbo> part = all.subList(from, Math.min(all.size(), from + 8));
             List<ChunkRendererSchematicVbo> lives = new ArrayList<>();
             List<ChunkRendererSchematicVbo> twins = new ArrayList<>();
-            List<ChunkRenderDispatcherBuffers> taken = new ArrayList<>();
+            List<ChunkRenderDispatcherBufferPack> taken = new ArrayList<>();
             List<java.util.concurrent.CompletableFuture<Void>> jobs = new ArrayList<>();
 
             for (ChunkRendererSchematicVbo real : part)
@@ -552,7 +551,7 @@ public final class GhostMeshTest implements CovJob
                 ((IMixinChunkRendererSchematicVbo) live).layerlist$position().set(real.getOrigin());
                 ((IMixinChunkRendererSchematicVbo) live).layerlist$chunkPos();
                 ((IMixinChunkRendererSchematicVbo) live).layerlist$rebuildWorldView();
-                ChunkRenderDispatcherBuffers pack = packs.layerlist$takePack();
+                ChunkRenderDispatcherBufferPack pack = packs.layerlist$takePack();
                 build(live, pack);
                 lives.add(live);
                 taken.add(pack);
@@ -563,7 +562,7 @@ public final class GhostMeshTest implements CovJob
 
             for (ChunkRendererSchematicVbo twin : twins)
             {
-                ChunkRenderDispatcherBuffers pack = packs.layerlist$takePack();
+                ChunkRenderDispatcherBufferPack pack = packs.layerlist$takePack();
                 taken.add(pack);
                 jobs.add(GhostMeshes.runForTest(() -> build(twin, pack)));
             }
@@ -580,16 +579,15 @@ public final class GhostMeshTest implements CovJob
                 ChunkRenderDataSchematic b = ((IMixinChunkRendererSchematicVbo) twins.get(i)).layerlist$data();
                 StringBuilder diff = new StringBuilder();
 
-                for (ChunkSectionLayer layer : ChunkRenderLayers.BLOCK_RENDER_LAYERS)
+                for (ChunkSectionLayer layer : OverlayKinds.layers())
                 {
                     vertices += same(layer.label(), ((IMixinChunkMeshDataSchematic) a.getMeshDataCache()).layerlist$mesh(layer),
                             ((IMixinChunkMeshDataSchematic) b.getMeshDataCache()).layerlist$mesh(layer), diff);
                 }
 
-                for (OverlayRenderType type : ChunkRenderLayers.TYPES)
+                for (Object kind : OverlayKinds.kinds())
                 {
-                    vertices += same(type.name(), ((IMixinChunkMeshDataSchematic) a.getMeshDataCache()).layerlist$mesh(type),
-                            ((IMixinChunkMeshDataSchematic) b.getMeshDataCache()).layerlist$mesh(type), diff);
+                    vertices += same(((Enum<?>) kind).name(), OverlayKinds.mesh(a.getMeshDataCache(), kind), OverlayKinds.mesh(b.getMeshDataCache(), kind), diff);
                 }
 
                 if (diff.isEmpty())
@@ -665,7 +663,7 @@ public final class GhostMeshTest implements CovJob
         return best;
     }
 
-    private static void build(ChunkRendererSchematicVbo own, ChunkRenderDispatcherBuffers pack)
+    private static void build(ChunkRendererSchematicVbo own, ChunkRenderDispatcherBufferPack pack)
     {
         ChunkRenderTaskSchematic task = new ChunkRenderTaskSchematic(own, ChunkRenderTaskSchematic.Type.REBUILD_CHUNK,
                 () -> new Vec3(AT.getX() - 14, AT.getY() + 60, AT.getZ() - 14), 0.0D);

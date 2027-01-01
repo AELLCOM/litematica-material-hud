@@ -129,6 +129,10 @@ public final class DumpTyping implements CovJob
     private @Nullable BufferedWriter report;
     private int ok;
     private int failed;
+    /** 26.4: клавиш, отправленных в наши экраны, и сколько из них увели игру во «ввод с клавиатуры». */
+    private int ownScreenKeys;
+    private int keyboardModeLeaks;
+    private String keyboardModeLeakAt = "";
 
     private @Nullable GuiSchematics gui;
     private @Nullable PlacementEditorScreen editor;
@@ -276,6 +280,14 @@ public final class DumpTyping implements CovJob
     {
         Minecraft mc = Minecraft.getInstance();
 
+        if (this.ownScreenKeys > 0)
+        {
+            this.check("клавиши в наших экранах не прячут курсор: игра остаётся во «вводе мышью» (событий "
+                    + this.ownScreenKeys + ", уходов " + this.keyboardModeLeaks
+                    + (this.keyboardModeLeaks > 0 ? ", последний: " + this.keyboardModeLeakAt : "") + ")",
+                    this.keyboardModeLeaks == 0);
+        }
+
         try
         {
             if (this.xtest != null && this.xtest.isAlive())
@@ -337,6 +349,20 @@ public final class DumpTyping implements CovJob
     private void plan()
     {
         this.add("окно 1600×900, GUI 2", 8_000L, this::window);
+        // Контроль 26.4: в ванильном экране стрелка обязана увести игру во «ввод с клавиатуры» — иначе проверка
+        // «в наших экранах курсор не прячется» (итог прогона) ничего бы не доказывала
+        this.act("контроль: ванильный экран настроек", () ->
+                Minecraft.getInstance().gui.setScreen(new net.minecraft.client.gui.screens.options.OptionsScreen(null, Minecraft.getInstance().options)));
+        this.act("контроль: стрелка вниз в ванильном экране", () -> this.press(InputConstants.KEY_DOWN, 0));
+        this.add("контроль: ванильный экран ушёл во «ввод с клавиатуры»", 3_000L, mc ->
+        {
+            boolean keyboard = ! mc.getLastInputType().isMouse();
+
+            this.check("контроль 26.4: стрелка в ванильном экране уводит во «ввод с клавиатуры» (" + mc.getLastInputType() + ")", keyboard);
+            mc.setLastInputType(net.minecraft.client.InputType.MOUSE);
+            mc.gui.setScreen(null);
+            return true;
+        });
         this.add("образец на клиенте", 30_000L, mc -> mc.level != null
                 && mc.level.getBlockState(SAMPLE).is(Blocks.OAK_PLANKS)
                 && mc.level.getBlockState(SAMPLE.offset(1, 2, 1)).is(Blocks.STONE));
@@ -1230,9 +1256,35 @@ public final class DumpTyping implements CovJob
 
     private void press(int scancode, int keycode, int modifiers)
     {
-        KeyEvent event = new KeyEvent(scancode, keycode, modifiers);
+        KeyEvent event = new KeyEvent(scancode, keycode, modifiers, false);
         Minecraft.getInstance().keyboardHandler.keyPress(handle(), InputConstants.PRESS, event);
+        this.noteInputMode(scancode);
         Minecraft.getInstance().keyboardHandler.keyPress(handle(), InputConstants.RELEASE, event);
+        this.noteInputMode(scancode);
+    }
+
+    /**
+     * 26.4: Tab, Enter, пробел и стрелки на открытом экране уводят игру во «ввод с клавиатуры» (курсор
+     * прячется). В наших экранах так быть не должно ({@code MouseMode}); в ванильных — как в игре.
+     */
+    private void noteInputMode(int scancode)
+    {
+        Minecraft mc = Minecraft.getInstance();
+        net.minecraft.client.gui.screens.Screen shown = mc.gui.screen();
+
+        if (shown == null || ! shown.getClass().getName().startsWith("com.aell.layerlist."))
+        {
+            return;
+        }
+
+        ++ this.ownScreenKeys;
+
+        if (! mc.getLastInputType().isMouse())
+        {
+            ++ this.keyboardModeLeaks;
+            this.keyboardModeLeakAt = shown.getClass().getSimpleName() + ", скан-код " + scancode + ", " + mc.getLastInputType();
+            mc.setLastInputType(net.minecraft.client.InputType.MOUSE);
+        }
     }
 
     /** Код клавиши SDL3 для клавиш без знака (скан-код с битом маски) и для служебных со знаком. */
@@ -1269,10 +1321,12 @@ public final class DumpTyping implements CovJob
                 return;
             }
 
-            KeyEvent event = new KeyEvent(key[0], key[1], key[2]);
+            KeyEvent event = new KeyEvent(key[0], key[1], key[2], false);
             Minecraft.getInstance().keyboardHandler.keyPress(handle(), InputConstants.PRESS, event);
+            this.noteInputMode(key[0]);
             this.text(piece);
             Minecraft.getInstance().keyboardHandler.keyPress(handle(), InputConstants.RELEASE, event);
+            this.noteInputMode(key[0]);
         });
     }
 

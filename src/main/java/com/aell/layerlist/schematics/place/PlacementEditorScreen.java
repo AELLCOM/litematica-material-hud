@@ -2508,19 +2508,22 @@ public final class PlacementEditorScreen extends GuiBase
     // ---- отрисовка ----
 
     @Override
-    protected void drawScreenBackground(GuiContext ctx, int mouseX, int mouseY)
+    protected void drawScreenBackground(GuiContext ctx)
     {
         // Без затемнения: весь смысл редактора — видеть мир
     }
 
     @Override
-    protected void drawTitle(GuiContext ctx, int mouseX, int mouseY, float partialTicks)
+    protected void drawTitle(GuiContext ctx)
     {
     }
 
     @Override
-    protected void drawContents(GuiContext ctx, int mouseX, int mouseY, float partialTicks)
+    protected void drawContents(GuiContext ctx)
     {
+        int mouseX = ctx.mouseX();
+        int mouseY = ctx.mouseY();
+
         // Раз в кадр: повторы зажатой «−»/«+» и угол под курсором (камера могла сдвинуться и без мыши)
         ++this.frames;
         this.updateHold(mouseX, mouseY);
@@ -2746,8 +2749,11 @@ public final class PlacementEditorScreen extends GuiBase
     }
 
     @Override
-    protected void drawButtonHoverTexts(GuiContext ctx, int mouseX, int mouseY, float partialTicks)
+    protected void drawHoverTexts(GuiContext ctx)
     {
+        int mouseX = ctx.mouseX();
+        int mouseY = ctx.mouseY();
+
         EditorControls.Control hovered = null;
 
         for (EditorControls.Control control : this.controls)

@@ -174,9 +174,9 @@ final class KData
     /** Ванильная структура (.nbt) с сущностями. Серверный поток. */
     static void writeStructure(ServerLevel level, Path file) throws IOException
     {
-        StructureTemplate template = new StructureTemplate();
-        template.fillFromWorld(level, SAMPLE, SAMPLE_SIZE, true, List.of(Blocks.STRUCTURE_VOID));
-        template.setAuthor("Material HUD harness");
+        // 26.4: шаблон собирается только фабрикой (конструктор, fillFromWorld и автор стали закрытыми)
+        StructureTemplate template = StructureTemplate.createFromWorld(level, SAMPLE, SAMPLE_SIZE, "Material HUD harness", true,
+                List.of(Blocks.STRUCTURE_VOID));
         CompoundTag tag = template.save(new CompoundTag());
 
         if (! tag.contains("DataVersion"))

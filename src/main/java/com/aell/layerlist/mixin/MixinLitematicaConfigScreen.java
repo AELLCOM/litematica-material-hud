@@ -30,7 +30,7 @@ public abstract class MixinLitematicaConfigScreen
                 Strings.plain("layerlist.gui.litematica_button"),
                 com.aell.layerlist.config.LayerListSettings.ICON,
                 LitematicaSlots.hasAllTab(this), slotOrder, "layerlist"),
-                (b, mouseButton) -> com.aell.layerlist.config.GuiConfigs.open(screen,
+                (fi.dy.masa.malilib.gui.button.IButtonActionListener) (b, mouseButton) -> com.aell.layerlist.config.GuiConfigs.open(screen,
                         "layerlist.gui.parent.litematica"));
     }
 }

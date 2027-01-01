@@ -87,6 +87,22 @@ final class KEdit
 
     // Состояние между шагами
     private int heldButton = -1;
+
+    /** Держит ли игра кнопку мыши: в 26.4 у MouseHandler нет isRightPressed(), нажатая кнопка лежит в activeButton. */
+    private static boolean mouseButtonDown()
+    {
+        try
+        {
+            var field = net.minecraft.client.MouseHandler.class.getDeclaredField("activeButton");
+            field.setAccessible(true);
+
+            return field.get(Minecraft.getInstance().mouseHandler) != null;
+        }
+        catch (ReflectiveOperationException e)
+        {
+            throw new IllegalStateException("MouseHandler.activeButton не прочитать", e);
+        }
+    }
     private double mouseX;
     private double mouseY;
     private BlockPos before = BlockPos.ZERO;
@@ -1337,7 +1353,7 @@ final class KEdit
         }
 
         this.check(what + ": расстояние до опоры то же", Math.abs(distance - this.distanceBefore) < 1.0E-6);
-        this.check(what + ": кнопка отпущена — вращение закончилось", ! Minecraft.getInstance().mouseHandler.isRightPressed());
+        this.check(what + ": кнопка отпущена — вращение закончилось", ! mouseButtonDown());
         return true;
     }
 

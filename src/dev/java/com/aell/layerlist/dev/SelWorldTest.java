@@ -435,7 +435,7 @@ public final class SelWorldTest implements CovJob
     /** Клавиша через KeyboardHandler — тот же путь, что у настоящей (в игре Esc идёт мимо экрана). */
     private void key(Minecraft mc, int key, int code)
     {
-        KeyEvent event = new KeyEvent(key, code, 0);
+        KeyEvent event = new KeyEvent(key, code, 0, false);
         mc.keyboardHandler.keyPress(mc.getWindow().handle(), InputConstants.PRESS, event);
         mc.keyboardHandler.keyPress(mc.getWindow().handle(), InputConstants.RELEASE, event);
     }

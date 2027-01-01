@@ -108,13 +108,13 @@ public final class PlainHits
     {
         double x = face.getAxis() == Direction.Axis.X
                 ? point.x
-                : Mth.clamp(point.x, pos.getX() + INSET, pos.getX() + 1.0D - INSET);
+                : Math.clamp(point.x, pos.getX() + INSET, pos.getX() + 1.0D - INSET);
         double y = face.getAxis() == Direction.Axis.Y
                 ? point.y
-                : Mth.clamp(point.y, pos.getY() + INSET, pos.getY() + 1.0D - INSET);
+                : Math.clamp(point.y, pos.getY() + INSET, pos.getY() + 1.0D - INSET);
         double z = face.getAxis() == Direction.Axis.Z
                 ? point.z
-                : Mth.clamp(point.z, pos.getZ() + INSET, pos.getZ() + 1.0D - INSET);
+                : Math.clamp(point.z, pos.getZ() + INSET, pos.getZ() + 1.0D - INSET);
 
         return new Vec3(x, y, z);
     }

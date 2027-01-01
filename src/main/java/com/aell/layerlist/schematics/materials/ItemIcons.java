@@ -115,10 +115,10 @@ public final class ItemIcons
         });
 
         // В мире без экрана (кроме скрытого F1 интерфейса); элемент ничего не рисует
-        HudElementRegistry.addLast(HUD_HOOK, (graphics, deltaTracker) -> requestFrame());
+        HudElementRegistry.addLast(HUD_HOOK, graphics -> requestFrame());
         // Любой экран — и в мире, и в меню (у экрана свои события, подписываемся при каждой сборке)
         ScreenEvents.AFTER_INIT.register((client, screen, width, height) ->
-                ScreenEvents.afterExtract(screen).register((shown, graphics, mouseX, mouseY, delta) -> requestFrame()));
+                ScreenEvents.afterExtract(screen).register((shown, graphics) -> requestFrame()));
         ClientTickEvents.END_CLIENT_TICK.register(client -> tick());
     }
 

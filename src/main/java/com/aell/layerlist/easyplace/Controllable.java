@@ -34,7 +34,6 @@ public final class Controllable
             BlockStateProperties.BOTTOM,
             BlockStateProperties.SHORT,
             BlockStateProperties.DRAG,
-            BlockStateProperties.FALLING,
             BlockStateProperties.UNSTABLE,
             BlockStateProperties.CONDITIONAL,
             BlockStateProperties.SIGNAL_FIRE,
@@ -59,6 +58,9 @@ public final class Controllable
             BlockStateProperties.EYE,
             BlockStateProperties.HAS_BOOK,
             BlockStateProperties.HAS_RECORD,
+            // 26.4: «режим плейлиста» проигрывателя игра считает сама — по хранилищу над ним
+            // (JukeboxBlock.getStateForPlacement и neighborChanged); взглядом и кликом его не задать
+            BlockStateProperties.PLAYLIST_MODE,
             BlockStateProperties.HAS_BOTTLE_0,
             BlockStateProperties.HAS_BOTTLE_1,
             BlockStateProperties.HAS_BOTTLE_2,

@@ -32,7 +32,7 @@ dependencies {
     // Voxy — по желанию, для 3D-превью «Выделения»: только для компиляции, в jar не входит (лицензия Voxy — All Rights
     // Reserved). Классы с типами Voxy грузятся, только если Voxy стоит отдельно (compat/voxy/VoxyViewImpl)
     compileOnly files("libs/voxy-0.2.20-beta.jar")
-    compileOnly files("libs/sodium-fabric-0.9.3-alpha.1+mc26.3.jar")
+    compileOnly files("libs/sodium-fabric-0.9.4+mc26.4.jar")
 
     compileOnly "com.terraformersmc:modmenu:${project.modmenu_version}"
 }
@@ -47,6 +47,7 @@ processResources {
 
 tasks.withType(JavaCompile).configureEach {
     it.options.release = 25
+    it.options.compilerArgs += ['-Xmaxerrs', '5000', '-Xmaxwarns', '0']
 }
 
 java {

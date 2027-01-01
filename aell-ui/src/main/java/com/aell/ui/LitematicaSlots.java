@@ -182,9 +182,9 @@ public final class LitematicaSlots
         }
 
         @Override
-        public void render(fi.dy.masa.malilib.render.GuiContext ctx, int mouseX, int mouseY, boolean selected)
+        public void render(fi.dy.masa.malilib.render.GuiContext ctx, boolean selected)
         {
-            super.render(ctx, mouseX, mouseY, selected);
+            super.render(ctx, selected);
 
             Paint.texture(ctx, this.icon,
                     this.x + (this.centered ? (this.width - ICON_SIZE) / 2 : ICON_PAD),

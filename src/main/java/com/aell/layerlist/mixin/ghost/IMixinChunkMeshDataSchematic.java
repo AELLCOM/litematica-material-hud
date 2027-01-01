@@ -2,7 +2,7 @@ package com.aell.layerlist.mixin.ghost;
 
 import com.mojang.blaze3d.vertex.MeshData;
 import fi.dy.masa.litematica.render.schematic.ChunkMeshDataSchematic;
-import fi.dy.masa.litematica.render.schematic.OverlayRenderType;
+import fi.dy.masa.litematica.render.schematic.buffers.MeshDataSchematic;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
@@ -16,13 +16,7 @@ import org.spongepowered.asm.mixin.gen.Invoker;
 public interface IMixinChunkMeshDataSchematic
 {
     @Invoker("getMeshDataOrNull")
-    @Nullable MeshData layerlist$mesh(ChunkSectionLayer layer);
-
-    @Invoker("getMeshDataOrNull")
-    @Nullable MeshData layerlist$mesh(OverlayRenderType type);
-
-    @Invoker("hasMeshData")
-    boolean layerlist$has(OverlayRenderType type);
+    @Nullable MeshDataSchematic layerlist$mesh(ChunkSectionLayer layer);
 
     @Invoker("getTransparentSortingDataForBlockLayer")
     MeshData.@Nullable SortState layerlist$faces(ChunkSectionLayer layer);

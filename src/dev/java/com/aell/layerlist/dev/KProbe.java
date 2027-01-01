@@ -244,12 +244,12 @@ final class KProbe
 
     static KeyEvent key(int key)
     {
-        return new KeyEvent(key, 0, 0);
+        return new KeyEvent(key, 0, 0, false);
     }
 
     static KeyEvent key(int key, int modifiers)
     {
-        return new KeyEvent(key, 0, modifiers);
+        return new KeyEvent(key, 0, modifiers, false);
     }
 
     /** Клавиша экрану malilib — как её отдал бы {@code keyPressed}. */

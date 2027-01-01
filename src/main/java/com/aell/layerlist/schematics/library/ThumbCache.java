@@ -1,5 +1,6 @@
 package com.aell.layerlist.schematics.library;
 
+import com.aell.layerlist.ui.kit.GpuImages;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.renderpearl.api.textures.FilterMode;
@@ -27,8 +28,6 @@ import java.util.function.Function;
 import javax.imageio.ImageIO;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.Util;
 import org.jetbrains.annotations.Nullable;
@@ -115,11 +114,9 @@ final class ThumbCache
     /** Освободить все текстуры и забыть очередь; поздние результаты фона будут выброшены. */
     void release()
     {
-        Minecraft mc = Minecraft.getInstance();
-
         for (Identifier id : this.textures.values())
         {
-            mc.getTextureManager().release(id);
+            GpuImages.release(id);
         }
 
         this.textures.clear();
@@ -141,7 +138,7 @@ final class ThumbCache
 
             if (known.getKey().path().toAbsolutePath().normalize().equals(path))
             {
-                Minecraft.getInstance().getTextureManager().release(known.getValue());
+                GpuImages.release(known.getValue());
                 it.remove();
             }
         }
@@ -321,7 +318,8 @@ final class ThumbCache
         }
 
         Identifier id = Identifier.fromNamespaceAndPath(NAMESPACE, "schematic_thumb/" + this.counter++);
-        Minecraft.getInstance().getTextureManager().register(id, new ThumbTexture(image));
+        // Линейная фильтрация: в списке 64×64 рисуется в 32×32, и с ближайшим соседом половина пикселей выпадала бы
+        GpuImages.register(id, image, RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR));
 
         return id;
     }
@@ -333,7 +331,7 @@ final class ThumbCache
 
         while (this.textures.size() > MAX_TEXTURES && it.hasNext())
         {
-            Minecraft.getInstance().getTextureManager().release(it.next().getValue());
+            GpuImages.release(it.next().getValue());
             it.remove();
         }
     }
@@ -434,19 +432,6 @@ final class ThumbCache
             catch (IOException ignored)
             {
             }
-        }
-    }
-
-    /**
-     * Текстура миниатюры с линейной фильтрацией: в списке 64×64 рисуется в 32×32, и с ближайшим
-     * соседом половина пикселей просто выпадала бы.
-     */
-    private static final class ThumbTexture extends DynamicTexture
-    {
-        ThumbTexture(NativeImage image)
-        {
-            super(() -> "layerlist schematic thumbnail", image);
-            this.sampler = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR);
         }
     }
 }

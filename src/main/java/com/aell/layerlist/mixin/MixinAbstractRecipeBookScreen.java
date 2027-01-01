@@ -22,11 +22,12 @@ public abstract class MixinAbstractRecipeBookScreen
             method = "extractRenderState",
             at = @At(
                     value = "INVOKE",
-                    target = "Lnet/minecraft/client/gui/screens/inventory/AbstractRecipeBookScreen;extractCarriedItem(Lnet/minecraft/client/gui/GuiGraphicsExtractor;II)V"),
+                    target = "Lnet/minecraft/client/gui/screens/inventory/AbstractRecipeBookScreen;extractCarriedItem(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V"),
             require = 0)
-    private void layerlist_hudUnderTooltip(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTicks,
-            CallbackInfo ci)
+    private void layerlist_hudUnderTooltip(GuiGraphicsExtractor graphics, CallbackInfo ci)
     {
+        int mouseX = graphics.mouseX();
+        int mouseY = graphics.mouseY();
         com.aell.layerlist.hud.LayerHudRenderer.renderUnderTooltip(graphics, mouseX, mouseY);
         // Карточка узорного флага — как в остальных окнах с ячейками (MixinAbstractContainerScreen)
         com.aell.layerlist.hud.BannerCard.render(graphics, (net.minecraft.client.gui.screens.Screen) (Object) this, mouseX, mouseY);

@@ -1,5 +1,6 @@
 package com.aell.layerlist.schematics.preview;
 
+import net.minecraft.client.renderer.RenderPassLayouts;
 import com.mojang.blaze3d.ProjectionType;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -76,8 +77,6 @@ final class CaptureRenderer extends PictureInPictureRenderer<CaptureRenderer.Pas
         final GpuTextureView depthView;
         @Nullable GpuBuffer blackBuffer;
         @Nullable GpuBuffer whiteBuffer;
-        /** Сколько копий в буфер уже пришло (ждём обе). */
-        int arrived;
         private boolean closed;
 
         Targets(int width, int height)
@@ -203,7 +202,6 @@ final class CaptureRenderer extends PictureInPictureRenderer<CaptureRenderer.Pas
         {
             this.projection.setupOrtho(-DEPTH_RANGE, DEPTH_RANGE, width, height, true);
             RenderSystem.setProjectionMatrix(this.projectionBuffer.getBuffer(this.projection), ProjectionType.ORTHOGRAPHIC);
-            RenderSystem.disableScissorForRenderTypeDraws();
 
             this.pass(encoder, dispatcher, model, camera, targets.onBlack, targets.onBlackView, BLACK, targets, width, height, scale);
             this.pass(encoder, dispatcher, model, camera, targets.onWhite, targets.onWhiteView, WHITE, targets, width, height, scale);
@@ -229,8 +227,10 @@ final class CaptureRenderer extends PictureInPictureRenderer<CaptureRenderer.Pas
         targets.whiteBuffer = device.createBuffer(() -> "layerlist preview capture read-back (white)",
                 GpuBuffer.USAGE_MAP_READ | GpuBuffer.USAGE_COPY_DST, bytes);
         PreviewCapture.drawn(job);
-        encoder.copyTextureToBuffer(targets.onBlack, targets.blackBuffer, 0L, () -> arrived(job, targets, width, height), 0);
-        encoder.copyTextureToBuffer(targets.onWhite, targets.whiteBuffer, 0L, () -> arrived(job, targets, width, height), 0);
+        // С 26.4 копии без обратного вызова: одна отметка после обеих — и ответ ждём общей очередью игры
+        encoder.copyTextureToBuffer(targets.onBlack, targets.blackBuffer, 0L, 0);
+        encoder.copyTextureToBuffer(targets.onWhite, targets.whiteBuffer, 0L, 0);
+        RenderSystem.queueFencedTask(() -> arrived(job, targets, width, height));
     }
 
     /** Один проход: фон — {@code background}, глубина — заново, модель — та же цепочка, что у окна превью. */
@@ -246,22 +246,17 @@ final class CaptureRenderer extends PictureInPictureRenderer<CaptureRenderer.Pas
         PreviewPipRenderer.submitModel(model, camera, pose, this.submits);
 
         try (FeatureRenderDispatcher.PreparedFrame frame = dispatcher.prepareFrame(this.submits);
-             RenderPass pass = encoder.createRenderPass(() -> "layerlist preview capture", colorView, Optional.empty(),
-                     targets.depthView, OptionalDouble.empty()))
+             RenderPass pass = encoder.createRenderPass(() -> "layerlist preview capture", RenderPassLayouts.COLOR_DEPTH,
+                     colorView, Optional.empty(), targets.depthView, OptionalDouble.empty()))
         {
             RenderSystem.bindDefaultUniforms(pass);
             FeatureRenderDispatcher.renderAllFeatures(pass, frame);
         }
     }
 
-    /** Ответ видеокарты на одну из двух копий (клиентский поток); на второй — байты в массивы, ресурсы — отдать. */
+    /** Ответ видеокарты, обе копии готовы (клиентский поток): байты — в массивы, ресурсы — отдать. */
     private static void arrived(PreviewCapture.Job job, Targets targets, int width, int height)
     {
-        if (++targets.arrived < 2)
-        {
-            return;
-        }
-
         byte[] black = null;
         byte[] white = null;
         RuntimeException failure = null;

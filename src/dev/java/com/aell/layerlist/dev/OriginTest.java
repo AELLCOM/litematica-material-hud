@@ -235,7 +235,7 @@ public final class OriginTest implements CovJob
         this.pause(600L);
         this.add("Esc → снова «Выделение»", 5_000L, mc ->
         {
-            KeyEvent esc = new KeyEvent(InputConstants.KEY_ESCAPE, 0x1B, 0);
+            KeyEvent esc = new KeyEvent(InputConstants.KEY_ESCAPE, 0x1B, 0, false);
             mc.keyboardHandler.keyPress(mc.getWindow().handle(), InputConstants.PRESS, esc);
             mc.keyboardHandler.keyPress(mc.getWindow().handle(), InputConstants.RELEASE, esc);
             return true;

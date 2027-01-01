@@ -26,7 +26,7 @@ public abstract class MixinLitematicaRenderLayerScreen
                 Strings.plain("layerlist.gui.litematica_button"),
                 com.aell.layerlist.config.LayerListSettings.ICON,
                 LitematicaSlots.hasAllTab(screen), SLOT_ORDER, "layerlist"),
-                (b, mouseButton) -> com.aell.layerlist.config.GuiConfigs.open(screen,
+                (fi.dy.masa.malilib.gui.button.IButtonActionListener) (b, mouseButton) -> com.aell.layerlist.config.GuiConfigs.open(screen,
                         "layerlist.gui.parent.litematica"));
     }
 }

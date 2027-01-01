@@ -2,7 +2,7 @@ package com.aell.layerlist.mixin.ghost;
 
 import com.aell.layerlist.ghost.LeanInnerSides;
 import fi.dy.masa.litematica.data.DataManager;
-import fi.dy.masa.litematica.render.schematic.FluidModelRendererSchematic;
+import fi.dy.masa.litematica.render.schematic.block.FluidModelRendererSchematic;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.minecraft.core.BlockPos;
@@ -26,7 +26,7 @@ public abstract class MixinFluidModelRendererSchematic
             CallbackInfoReturnable<Boolean> cir)
     {
         if (! cir.getReturnValueZ() || ! LeanInnerSides.active()
-                || ! fluidStateUp.getType().isSame(fluidState.getType())
+                || ! fluidStateUp.is(fluidState.getType())
                 || DataManager.getRenderLayerRange().isPositionAtRenderEdgeOnSide(pos, Direction.UP))
         {
             return;
@@ -40,7 +40,7 @@ public abstract class MixinFluidModelRendererSchematic
             FluidState fluidStateDown, BlockState blockStateDown, CallbackInfoReturnable<Boolean> cir)
     {
         if (! cir.getReturnValueZ() || ! LeanInnerSides.active()
-                || ! fluidStateDown.getType().isSame(fluidState.getType())
+                || ! fluidStateDown.is(fluidState.getType())
                 || DataManager.getRenderLayerRange().isPositionAtRenderEdgeOnSide(pos, Direction.DOWN))
         {
             return;

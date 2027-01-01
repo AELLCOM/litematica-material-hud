@@ -20,6 +20,7 @@ public interface IMixinAbstractContainerScreen
     @Accessor("imageWidth")
     int layerlist_getImageWidth();
 
-    @Accessor("hoveredSlot")
-    net.minecraft.world.inventory.Slot layerlist_getHoveredSlot();
+    /** Ячейка под курсором; {@code null} — курсор мимо ячеек или игра сейчас в режиме ввода с клавиатуры. */
+    @org.spongepowered.asm.mixin.gen.Invoker("getHoveredSlot")
+    net.minecraft.client.gui.components.inventory.SlotWidget layerlist_hoveredSlotWidget();
 }

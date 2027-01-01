@@ -71,7 +71,7 @@ import org.jetbrains.annotations.Nullable;
  * <p>«Библиотека»: файлы | 3D-превью | карточка, границы перетаскиваются (ширины — в
  * {@link SchematicsState}); уже {@link #WIDE} карточка уходит под превью, уже {@link #NARROW} — одна
  * колонка с переключателем «Файлы / Просмотр». Всплывающее (меню, окна, тосты, подсказки)
- * рисуется последним, в {@link #drawButtonHoverTexts}, и первым получает ввод.
+ * рисуется последним, в {@link #drawHoverTexts}, и первым получает ввод.
  *
  * <p>Возврат — по стеку {@link Nav}: откуда открыли (вкладка настроек, кнопка шапки, главное меню
  * Litematica), туда и вернёмся; из хоткея в игре — закрыть. Ошибки показываются тостами на месте,
@@ -843,7 +843,7 @@ public final class GuiSchematics extends GuiBase
     // ===== Отрисовка =====
 
     @Override
-    protected void drawScreenBackground(GuiContext ctx, int mouseX, int mouseY)
+    protected void drawScreenBackground(GuiContext ctx)
     {
         Tooltip.beginFrame();
         // «Смотреть на мир» на «Выделении»: фон тает до нуля — дальше игра, и переход в неё без скачка
@@ -925,13 +925,16 @@ public final class GuiSchematics extends GuiBase
     }
 
     @Override
-    protected void drawTitle(GuiContext ctx, int mouseX, int mouseY, float partialTicks)
+    protected void drawTitle(GuiContext ctx)
     {
     }
 
     @Override
-    protected void drawContents(GuiContext ctx, int mouseX, int mouseY, float partialTicks)
+    protected void drawContents(GuiContext ctx)
     {
+        int mouseX = ctx.mouseX();
+        int mouseY = ctx.mouseY();
+
         this.tickSelection();
         this.tickSync();
         this.files.tick();
@@ -1213,8 +1216,11 @@ public final class GuiSchematics extends GuiBase
     }
 
     @Override
-    protected void drawButtonHoverTexts(GuiContext ctx, int mouseX, int mouseY, float partialTicks)
+    protected void drawHoverTexts(GuiContext ctx)
     {
+        int mouseX = ctx.mouseX();
+        int mouseY = ctx.mouseY();
+
         boolean blocked = this.layers.blocking();
 
         this.toasts.render(ctx, blocked ? -1 : mouseX, blocked ? -1 : mouseY);

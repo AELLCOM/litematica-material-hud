@@ -324,7 +324,7 @@ final class KTrash
             default -> scancode >= InputConstants.KEY_A && scancode <= InputConstants.KEY_Z
                     ? 'a' + scancode - InputConstants.KEY_A : scancode | SCANCODE_MASK;
         };
-        KeyEvent event = new KeyEvent(scancode, keycode, 0);
+        KeyEvent event = new KeyEvent(scancode, keycode, 0, false);
         Minecraft mc = Minecraft.getInstance();
         long window = mc.getWindow().handle();
         mc.keyboardHandler.keyPress(window, InputConstants.PRESS, event);

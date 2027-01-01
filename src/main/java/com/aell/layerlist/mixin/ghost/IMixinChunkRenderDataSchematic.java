@@ -1,7 +1,6 @@
 package com.aell.layerlist.mixin.ghost;
 
 import fi.dy.masa.litematica.render.schematic.ChunkRenderDataSchematic;
-import fi.dy.masa.litematica.render.schematic.OverlayRenderType;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
@@ -18,7 +17,4 @@ public interface IMixinChunkRenderDataSchematic
 
     @Invoker("setBlockLayerUnused")
     void layerlist$unused(ChunkSectionLayer layer);
-
-    @Invoker("setOverlayTypeUnused")
-    void layerlist$unused(OverlayRenderType type);
 }

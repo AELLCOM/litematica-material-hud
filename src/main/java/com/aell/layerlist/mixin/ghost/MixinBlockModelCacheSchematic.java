@@ -2,7 +2,7 @@ package com.aell.layerlist.mixin.ghost;
 
 import com.aell.layerlist.ghost.GhostMeshes;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
-import fi.dy.masa.litematica.render.schematic.BlockModelCacheSchematic;
+import fi.dy.masa.litematica.render.schematic.block.BlockModelCacheSchematic;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.minecraft.util.RandomSource;
@@ -28,7 +28,7 @@ public abstract class MixinBlockModelCacheSchematic
 
     /** Проверка «есть ли у модели грани» берёт общий генератор напрямую, мимо {@code rand()}. */
     @ModifyExpressionValue(method = "getBlockStateModelParts", at = @At(value = "FIELD",
-            target = "Lfi/dy/masa/litematica/render/schematic/BlockModelCacheSchematic;RAND:Lnet/minecraft/world/level/levelgen/SingleThreadedRandomSource;"), require = 0)
+            target = "Lfi/dy/masa/litematica/render/schematic/block/BlockModelCacheSchematic;RAND:Lnet/minecraft/world/level/levelgen/SingleThreadedRandomSource;"), require = 0)
     private SingleThreadedRandomSource layerlist$workerRandomInCheck(SingleThreadedRandomSource shared)
     {
         return GhostMeshes.onWorker() ? GhostMeshes.workerRandom() : shared;

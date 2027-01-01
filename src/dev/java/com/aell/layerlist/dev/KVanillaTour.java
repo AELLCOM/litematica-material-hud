@@ -1014,7 +1014,7 @@ final class KVanillaTour
     }
 
     /**
-     * Мышь на строку настроек, у которой есть подсказка: подсказка ({@code SettingsScreen.drawButtonHoverTexts}) идёт после
+     * Мышь на строку настроек, у которой есть подсказка: подсказка ({@code SettingsScreen.drawHoverTexts}) идёт после
      * {@code Ui.TIP_DELAY_MS} неподвижного наведения на опцию с текстом или на раздел с пометкой «?». Строку ищем теми же
      * {@code rowAt}/{@code tipTarget}, что и экран; не нашли — прежнее приблизительное место.
      */

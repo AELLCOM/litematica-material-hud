@@ -61,8 +61,11 @@ public final class LitematicaMenuButton
     private static final int ICON_PAD = 3;
     /** Нижний ряд меню (переключатель инструмента) не трогаем: он прижат к низу окна. */
     private static final int BOTTOM_RESERVE = BUTTON_H * 2;
-    /** Списки {@code GuiBase}, где лежат кнопки и виджеты меню (свои Litematica и чужих модов). */
-    private static final String[] LIST_FIELDS = { "buttons", "widgets" };
+    /**
+     * Список {@code GuiBase}, где лежат кнопки и виджеты меню (свои Litematica и чужих модов). С MaLiLib 0.31 он
+     * один: кнопки стали обычными виджетами, отдельного {@code buttons} больше нет.
+     */
+    private static final String[] LIST_FIELDS = { "widgets" };
 
     private static List<Field> listFields = List.of();
     private static boolean lookedUp;
@@ -83,7 +86,7 @@ public final class LitematicaMenuButton
             int labelW = menu.getStringWidth(label) + (ICON + ICON_PAD * 2) * 2;
             ButtonGeneric button = new MenuButton(menu, labelW, label);
             button.setHoverStrings(KEY_TIP);
-            menu.addButton(button, (b, mouseButton) ->
+            menu.addButton(button, (fi.dy.masa.malilib.gui.button.IButtonActionListener) (b, mouseButton) ->
             {
                 openSettings(menu);
             });
@@ -381,7 +384,7 @@ public final class LitematicaMenuButton
         }
 
         @Override
-        public void render(GuiContext ctx, int mouseX, int mouseY, boolean selected)
+        public void render(GuiContext ctx, boolean selected)
         {
             this.keepClear();
 
@@ -390,8 +393,9 @@ public final class LitematicaMenuButton
             {
                 if (this.visible)
                 {
-                    this.hovered = this.isMouseOver(mouseX, mouseY);
-                    Vanilla.button(ctx, this.x, this.y, this.width, this.height, this.enabled, this.hovered || selected);
+                    // «selected» у MaLiLib 0.31 — «в фокусе» (последняя нажатая), подсветку ведём только по курсору
+                    this.hovered = this.isMouseOver(ctx.mouseX(), ctx.mouseY());
+                    Vanilla.button(ctx, this.x, this.y, this.width, this.height, this.enabled, this.hovered);
                     Vanilla.buttonLabel(ctx, Minecraft.getInstance().font, this.displayString, this.x, this.y, this.width,
                             this.height, this.enabled);
                     Paint.texture(ctx, LayerListSettings.ICON, this.x + ICON_PAD, this.y + (this.height - ICON) / 2, ICON);
@@ -400,7 +404,7 @@ public final class LitematicaMenuButton
                 return;
             }
 
-            super.render(ctx, mouseX, mouseY, selected);
+            super.render(ctx, selected);
 
             if (this.visible)
             {

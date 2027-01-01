@@ -1,5 +1,6 @@
 package com.aell.layerlist.schematics.materials;
 
+import net.minecraft.client.renderer.RenderPassLayouts;
 import com.mojang.blaze3d.ProjectionType;
 import com.mojang.blaze3d.platform.Lighting;
 import com.mojang.blaze3d.systems.RenderSystem;
@@ -235,7 +236,6 @@ final class IconRenderer extends PictureInPictureRenderer<IconRenderer.Pass>
         }
         finally
         {
-            RenderSystem.disableScissorForRenderTypeDraws();
             modelView.popMatrix();
 
             if (projectionBefore != null)
@@ -256,7 +256,9 @@ final class IconRenderer extends PictureInPictureRenderer<IconRenderer.Pass>
 
         GpuBuffer buffer = device.createBuffer(() -> "layerlist item icons read-back",
                 GpuBuffer.USAGE_MAP_READ | GpuBuffer.USAGE_COPY_DST, (long) textureSide * textureSide * RGBA);
-        encoder.copyTextureToBuffer(grid.color(), buffer, 0L, () -> readBack(buffer, textureSide, size, cells), 0);
+        // С 26.4 копия без обратного вызова: ответ видеокарты ждём общей очередью игры (как снимок экрана)
+        encoder.copyTextureToBuffer(grid.color(), buffer, 0L, 0);
+        RenderSystem.queueFencedTask(() -> readBack(buffer, textureSide, size, cells));
     }
 
     /** Один предмет в клетку; {@code false} — не нарисован (заявка уже закрыта плашкой). */
@@ -281,14 +283,14 @@ final class IconRenderer extends PictureInPictureRenderer<IconRenderer.Pass>
             pose.translate(left + size / 2.0F, top + size / 2.0F, 0.0F);
             pose.scale(size, -size, size);
 
-            // Ножницы считаются от нижнего края текстуры
-            RenderSystem.enableScissorForRenderTypeDraws(left, grid.side() - top - size, size, size);
+            // Клетку ограничивает область прохода (с 26.4 вместо «ножниц» типов рендера); считается от нижнего края текстуры
+            RenderPass.RenderArea cell = new RenderPass.RenderArea(left, grid.side() - top - size, size, size);
             mc.gameRenderer.lighting().setupFor(item.usesBlockLight() ? Lighting.Entry.ITEMS_3D : Lighting.Entry.ITEMS_FLAT);
             item.submit(pose, this.submits, LightCoordsUtil.FULL_BRIGHT, OverlayTexture.NO_OVERLAY, 0);
 
             try (FeatureRenderDispatcher.PreparedFrame frame = dispatcher.prepareFrame(this.submits);
-                 RenderPass pass = encoder.createRenderPass(() -> "layerlist item icon", grid.colorView(), Optional.empty(),
-                         grid.depthView(), OptionalDouble.empty()))
+                 RenderPass pass = encoder.createRenderPass(() -> "layerlist item icon", RenderPassLayouts.COLOR_DEPTH,
+                         grid.colorView(), Optional.empty(), grid.depthView(), OptionalDouble.empty(), cell))
             {
                 RenderSystem.bindDefaultUniforms(pass);
                 FeatureRenderDispatcher.renderAllFeatures(pass, frame);

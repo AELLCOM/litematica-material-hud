@@ -88,19 +88,27 @@ public final class ModSwitcher
         return this.available && this.widget != null;
     }
 
+    /** Мышь виджет MaLiLib 0.31 берёт из кадра сам; параметры оставлены ради прежних вызовов. */
     public void render(GuiContext ctx, int mouseX, int mouseY)
     {
         if (this.isVisible())
         {
-            this.widget.render(ctx, mouseX, mouseY, false);
+            this.widget.render(ctx, false);
         }
     }
 
     public boolean click(MouseButtonEvent click, boolean doubleClick)
     {
-        boolean handled = this.isVisible()
-                && this.widget.isMouseOver((int) click.x(), (int) click.y())
-                && this.widget.onMouseClicked(click, doubleClick);
+        if (! this.isVisible())
+        {
+            return false;
+        }
+
+        // Попадание проверяет сам виджет; клик мимо открытого списка MaLiLib 0.31 закрывает его.
+        // Клавиши (Esc, стрелки, Enter в списке) виджет 0.31 принимает только «в фокусе» — фокус ведём сами,
+        // потому что список живёт вне GuiBase.widgets.
+        boolean handled = this.widget.onMouseClicked(click, doubleClick);
+        this.widget.setFocused(handled);
 
         if (handled)
         {

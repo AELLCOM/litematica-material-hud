@@ -1,6 +1,6 @@
 package com.aell.layerlist.mixin.ghost;
 
-import fi.dy.masa.litematica.render.schematic.ChunkRenderDispatcherBuffers;
+import fi.dy.masa.litematica.render.schematic.ChunkRenderDispatcherBufferPack;
 import fi.dy.masa.litematica.render.schematic.ChunkRenderDispatcherLitematica;
 import fi.dy.masa.litematica.render.schematic.ChunkRenderTaskSchematic;
 import fi.dy.masa.litematica.render.schematic.ChunkRendererSchematicVbo;
@@ -20,10 +20,10 @@ public interface IMixinChunkRenderDispatcherLitematica
     PriorityBlockingQueue<ChunkRenderTaskSchematic> layerlist$queue();
 
     @Invoker("allocateBufferPack")
-    ChunkRenderDispatcherBuffers layerlist$takePack();
+    ChunkRenderDispatcherBufferPack layerlist$takePack();
 
     @Invoker("freeBufferPack")
-    void layerlist$freePack(ChunkRenderDispatcherBuffers pack);
+    void layerlist$freePack(ChunkRenderDispatcherBufferPack pack);
 
     @Invoker("updateChunkNow")
     boolean layerlist$updateNow(ChunkRendererSchematicVbo renderer);

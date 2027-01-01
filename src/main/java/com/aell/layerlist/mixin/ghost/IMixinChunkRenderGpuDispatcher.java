@@ -1,7 +1,7 @@
 package com.aell.layerlist.mixin.ghost;
 
-import fi.dy.masa.litematica.render.schematic.ChunkRenderGpuDispatcher;
-import fi.dy.masa.litematica.render.schematic.ChunkRenderGpuUploader;
+import fi.dy.masa.litematica.render.schematic.upload.ChunkRenderGpuDispatcher;
+import fi.dy.masa.litematica.render.schematic.upload.ChunkRenderGpuUploader;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import org.jetbrains.annotations.Nullable;

@@ -27,7 +27,7 @@ public abstract class MixinTopViewFog
 {
     @Inject(method = "setupFog", at = @At("RETURN"), require = 0)
     private void layerlist$noDistanceFog(Camera camera, int renderDistanceInChunks, DeltaTracker deltaTracker,
-            float darkenWorldAmount, ClientLevel level, CallbackInfoReturnable<FogData> cir)
+            float darkenWorldAmount, ClientLevel level, boolean shouldCreateBossFog, CallbackInfoReturnable<FogData> cir)
     {
         if (! TopViewCamera.active() && ! OrbitCamera.active())
         {

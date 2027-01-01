@@ -144,10 +144,10 @@ public final class PreviewCapture
 
         PictureInPictureRendererRegistry.register(context -> new CaptureRenderer());
         // В мире без экрана; элемент ничего не рисует
-        HudElementRegistry.addLast(HUD_HOOK, (graphics, deltaTracker) -> requestFrame());
+        HudElementRegistry.addLast(HUD_HOOK, graphics -> requestFrame());
         // Любой экран — в том числе «Схемы» с окном выгрузки поверх
         ScreenEvents.AFTER_INIT.register((client, screen, width, height) ->
-                ScreenEvents.afterExtract(screen).register((shown, graphics, mouseX, mouseY, delta) -> requestFrame()));
+                ScreenEvents.afterExtract(screen).register((shown, graphics) -> requestFrame()));
         ClientTickEvents.END_CLIENT_TICK.register(client -> tick());
     }
 

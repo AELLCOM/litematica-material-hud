@@ -49,6 +49,11 @@ public final class BannerCard
     private static boolean quiet;
     /** Только для стенда: Shift, которого нет у невидимого клиента ({@code null} — настоящая клавиша). */
     private static @Nullable Boolean forcedShift;
+    /** В последнем кадре игра была в режиме ввода мышью (26.4: стрелки и Enter переводят её в ввод с клавиатуры). */
+    private static boolean mouseInput;
+    /** Клавиша, нажатие которой забрала карточка: её отпускание тоже не должно прятать курсор (26.4). −1 — нет. */
+    private static int heldKey = -1;
+    private static boolean registered;
 
     private BannerCard() {}
 
@@ -61,6 +66,8 @@ public final class BannerCard
         {
             return;
         }
+
+        mouseInput = Minecraft.getInstance().getLastInputType().isMouse();
 
         // Это кадр GUI на клиентском потоке: исключение отсюда уронило бы игру
         try
@@ -126,7 +133,9 @@ public final class BannerCard
         }
 
         long now = Util.getMillis();
-        Slot hovered = ((IMixinAbstractContainerScreen) screen).layerlist_getHoveredSlot();
+        net.minecraft.client.gui.components.inventory.SlotWidget under =
+                ((IMixinAbstractContainerScreen) screen).layerlist_hoveredSlotWidget();
+        Slot hovered = under == null ? null : under.slot();
         ItemStack over = hovered != null && hovered.hasItem() ? hovered.getItem() : ItemStack.EMPTY;
 
         if (shownOn == screen && view != null && view.contains(mouseX, mouseY))
@@ -189,6 +198,65 @@ public final class BannerCard
     }
 
     // ===== Ввод =====
+
+    /**
+     * Один раз из {@code onInitializeClient}: колёсико над узорным флагом или его карточкой листает карточку — до
+     * экрана и его ячеек (сумки в ячейках тоже листаются колёсиком). Карточка открыта с зажатым Shift, а с ним
+     * часть систем (macOS) присылает прокрутку по горизонтали — берём ту ось, что не ноль.
+     */
+    public static void register()
+    {
+        if (registered)
+        {
+            return;
+        }
+
+        registered = true;
+        net.fabricmc.fabric.api.client.screen.v1.ScreenEvents.AFTER_INIT.register((client, screen, width, height) ->
+        {
+            if (screen instanceof AbstractContainerScreen<?>)
+            {
+                net.fabricmc.fabric.api.client.screen.v1.ScreenMouseEvents.allowMouseScroll(screen).register(
+                        (shown, mouseX, mouseY, scrollX, scrollY) ->
+                                ! mouseScrolled(shown, mouseX, mouseY, scrollY != 0.0D ? scrollY : scrollX));
+                // 26.4: «ввод с клавиатуры» игра включает и на отпускании стрелки — уже после нашего keyPressed.
+                // Событие приходит после этой смены и до keyReleased экрана
+                net.fabricmc.fabric.api.client.screen.v1.ScreenKeyboardEvents.beforeKeyRelease(screen).register(
+                        (shown, event) -> keyReleased(event.key()));
+            }
+        });
+    }
+
+    /**
+     * Клавишу забрала карточка: если до нажатия игра была в режиме мыши, возвращаем его. В 26.4 стрелка в любом
+     * экране включает «ввод с клавиатуры» — курсор прячется, ячейка под ним перестаёт считаться наведённой.
+     */
+    public static void keepMouseInput()
+    {
+        Minecraft mc = Minecraft.getInstance();
+
+        if (mouseInput && ! mc.getLastInputType().isMouse())
+        {
+            mc.setLastInputType(net.minecraft.client.InputType.MOUSE);
+        }
+    }
+
+    /** То же и для отпускания этой клавиши: игра меняет режим ввода на оба события. */
+    public static void keepMouseInput(int key)
+    {
+        heldKey = key;
+        keepMouseInput();
+    }
+
+    /** Отпустили клавишу, нажатие которой забрала карточка: перехода по ячейкам не было — курсор не прячем. */
+    static void keyReleased(int key)
+    {
+        if (key == heldKey)
+        {
+            heldKey = -1;
+            keepMouseInput();
+        }
+    }
 
     /**
      * Щелчок по карточке — её; ячейкам под ней он не достаётся. Наведённая карточка лежит поверх закреплённой.

@@ -47,6 +47,9 @@ public abstract class MixinMouseHandlerTransfer
         if (TransferButton.onMouseButton(mc.gui.screen(), self.getScaledXPos(mc.getWindow()),
                 self.getScaledYPos(mc.getWindow()), input.button(), action))
         {
+            // Как сама игра на любом щелчке при открытом экране: ввод снова «мышью». В 26.4 после Tab, Enter и
+            // стрелок курсор спрятан и наведение выключено — щелчок, который мы забрали, обязан это снять
+            mc.setLastInputType(net.minecraft.client.InputType.MOUSE);
             ci.cancel();
         }
     }

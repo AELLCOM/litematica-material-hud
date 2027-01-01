@@ -1,6 +1,6 @@
 package com.aell.layerlist.ghost;
 
-import fi.dy.masa.litematica.render.schematic.ChunkCacheSchematic;
+import fi.dy.masa.litematica.render.schematic.cache.ChunkCacheSchematic;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import java.util.HashMap;
 import java.util.Map;
@@ -71,27 +71,33 @@ final class FrozenChunks extends ChunkCacheSchematic
         }
     }
 
+    /** Запас вокруг колонки в блоках — как у {@code ChunkRendererSchematicVbo}: соседние чанки нужны для граней и подсветки. */
+    private static final int EXPAND = 2;
+
     private final Chunk[][] frozen;
+    private final int startX;
+    private final int startZ;
     private final int minY;
 
     /** {@code minY … maxY} — высоты, которые понадобятся сборке; остальное читается как воздух. */
     FrozenChunks(Level level, ClientLevel client, BlockPos origin, int minY, int maxY, Copies copies)
     {
-        super(level, client, origin, 2);
+        super(level, client, origin, EXPAND);
         this.minY = level.getMinY();
-        this.frozen = new Chunk[this.chunkArray.length][];
+        // 26.4: массив чанков у Litematica закрыт, поэтому окно считаем сами — по той же формуле
+        this.startX = origin.getX() - EXPAND >> 4;
+        this.startZ = origin.getZ() - EXPAND >> 4;
+        this.frozen = new Chunk[(origin.getX() + EXPAND + 15 >> 4) - this.startX + 1][(origin.getZ() + EXPAND + 15 >> 4) - this.startZ + 1];
 
-        for (int x = 0; x < this.chunkArray.length; ++x)
+        for (int x = 0; x < this.frozen.length; ++x)
         {
-            this.frozen[x] = new Chunk[this.chunkArray[x].length];
-
-            for (int z = 0; z < this.chunkArray[x].length; ++z)
+            for (int z = 0; z < this.frozen[x].length; ++z)
             {
-                LevelChunk chunk = this.chunkArray[x][z];
+                LevelChunk chunk = level.getChunk(this.startX + x, this.startZ + z);
 
                 if (chunk != null)
                 {
-                    this.frozen[x][z] = copies.of(chunk, this.chunkStartX + x, this.chunkStartZ + z);
+                    this.frozen[x][z] = copies.of(chunk, this.startX + x, this.startZ + z);
                     this.frozen[x][z].copy(minY - this.minY >> 4, maxY - this.minY >> 4);
                 }
             }
@@ -100,8 +106,8 @@ final class FrozenChunks extends ChunkCacheSchematic
 
     private @Nullable Chunk at(BlockPos pos)
     {
-        int x = (pos.getX() >> 4) - this.chunkStartX;
-        int z = (pos.getZ() >> 4) - this.chunkStartZ;
+        int x = (pos.getX() >> 4) - this.startX;
+        int z = (pos.getZ() >> 4) - this.startZ;
 
         return x < 0 || x >= this.frozen.length || z < 0 || z >= this.frozen[x].length ? null : this.frozen[x][z];
     }

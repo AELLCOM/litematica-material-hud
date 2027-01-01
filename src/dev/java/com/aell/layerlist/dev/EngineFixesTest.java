@@ -300,7 +300,7 @@ public final class EngineFixesTest extends PitStand
     private static void right(Minecraft mc, boolean press)
     {
         // malilib на 26.3 узнаёт о кнопке раньше игры, прямо из событий SDL
-        fi.dy.masa.malilib.hotkeys.KeybindMulti.onKeyInputPre(new net.minecraft.client.input.KeyEvent(InputConstants.MOUSE_BUTTON_RIGHT - 100, 0, 0), press ? 1 : 0);
+        fi.dy.masa.malilib.hotkeys.KeybindMulti.onKeyInputPre(new net.minecraft.client.input.KeyEvent(InputConstants.MOUSE_BUTTON_RIGHT - 100, 0, 0, false), press ? 1 : 0);
         mc.mouseHandler.onButton(mc.getWindow().handle(), new MouseButtonInfo(InputConstants.MOUSE_BUTTON_RIGHT, 0),
                 press ? InputConstants.PRESS : InputConstants.RELEASE);
     }

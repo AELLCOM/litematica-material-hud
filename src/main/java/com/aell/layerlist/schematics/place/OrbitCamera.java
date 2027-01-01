@@ -129,12 +129,12 @@ public final class OrbitCamera
 
         frame(b);
         targetYaw = startYaw;
-        targetPitch = Mth.clamp(startPitch, ENTER_PITCH_MIN, ENTER_PITCH_MAX);
+        targetPitch = Math.clamp(startPitch, ENTER_PITCH_MIN, ENTER_PITCH_MAX);
 
         // Начало перехода — прежняя камера: опорная точка там, куда она смотрит, на будущем расстоянии
         // (с поправкой на сдвиг к центру свободной части — первый кадр облёта совпадает с прежним)
         yaw = startYaw;
-        pitch = Mth.clamp(startPitch, MIN_PITCH, MAX_PITCH);
+        pitch = Math.clamp(startPitch, MIN_PITCH, MAX_PITCH);
         distance = targetDistance;
         pivotX = 0.0;
         pivotY = 0.0;
@@ -310,7 +310,7 @@ public final class OrbitCamera
         // Вращение рукой отменяет недоигранный переход: поза — от того, что игрок видит сейчас
         settleAngles();
         yaw += dYaw;
-        pitch = Mth.clamp(pitch + dPitch, MIN_PITCH, MAX_PITCH);
+        pitch = Math.clamp(pitch + dPitch, MIN_PITCH, MAX_PITCH);
         targetYaw = yaw;
         targetPitch = pitch;
     }

@@ -240,7 +240,7 @@ public final class TourShots implements CovJob
     {
         if (GuiUtils.getCurrentScreen() instanceof GuiBase gui)
         {
-            gui.onKeyTyped(new KeyEvent(key, 0, 0));
+            gui.onKeyTyped(new KeyEvent(key, 0, 0, false));
         }
     }
 

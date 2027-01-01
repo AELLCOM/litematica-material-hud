@@ -637,15 +637,15 @@ public final class DumpIcons implements CovJob
         }
 
         @Override
-        public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick)
+        public void extractBackground(GuiGraphicsExtractor graphics)
         {
             graphics.fill(0, 0, this.width, this.height, BACKGROUND);
         }
 
         @Override
-        public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick)
+        public void extractRenderState(GuiGraphicsExtractor graphics)
         {
-            super.extractRenderState(graphics, mouseX, mouseY, partialTick);
+            super.extractRenderState(graphics);
 
             for (int i = 0; i < this.samples.size(); ++i)
             {

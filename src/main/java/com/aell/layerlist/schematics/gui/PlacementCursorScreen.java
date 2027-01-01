@@ -46,13 +46,13 @@ public final class PlacementCursorScreen extends GuiBase
 
     /** Без затемнения: мир виден, рисуется только карточка. */
     @Override
-    protected void drawScreenBackground(GuiContext ctx, int mouseX, int mouseY)
+    protected void drawScreenBackground(GuiContext ctx)
     {
         Tooltip.beginFrame();
     }
 
     @Override
-    protected void drawTitle(GuiContext ctx, int mouseX, int mouseY, float partialTicks)
+    protected void drawTitle(GuiContext ctx)
     {
     }
 
@@ -70,14 +70,20 @@ public final class PlacementCursorScreen extends GuiBase
     }
 
     @Override
-    protected void drawContents(GuiContext ctx, int mouseX, int mouseY, float partialTicks)
+    protected void drawContents(GuiContext ctx)
     {
+        int mouseX = ctx.mouseX();
+        int mouseY = ctx.mouseY();
+
         this.card.draw(ctx, this.font, this.editor, mouseX, mouseY, true, this.width);
     }
 
     @Override
-    protected void drawButtonHoverTexts(GuiContext ctx, int mouseX, int mouseY, float partialTicks)
+    protected void drawHoverTexts(GuiContext ctx)
     {
+        int mouseX = ctx.mouseX();
+        int mouseY = ctx.mouseY();
+
         Tooltip.render(ctx, Kit.font(), mouseX, mouseY, this.width, this.height);
     }
 

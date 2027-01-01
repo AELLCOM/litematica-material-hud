@@ -4,7 +4,6 @@ import com.aell.layerlist.schematics.PreviewLimits;
 import com.aell.layerlist.schematics.SchematicsConfig;
 import com.aell.layerlist.schematics.library.VoxelSnapshot;
 import com.mojang.blaze3d.vertex.QuadInstance;
-import com.mojang.blaze3d.vertex.VertexConsumer;
 import it.unimi.dsi.fastutil.ints.IntArrayList;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -40,6 +39,7 @@ import net.minecraft.client.resources.model.ModelManager;
 import net.minecraft.client.resources.model.geometry.BakedQuad;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.util.ARGB;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.CardinalLighting;
 import net.minecraft.world.level.block.Blocks;
@@ -601,8 +601,6 @@ final class PreviewMesher
 
                             BlockState state = this.snapshot.palette(id);
                             this.pos.set(x, y, z);
-                            // Недописанный квад жидкости — ещё прошлого блока, его цвет по прошлому статусу
-                            sink.vertices.commit();
                             sink.status = BuildStatus.statusAt(this.context.status, x, y, z);
 
                             try
@@ -649,7 +647,6 @@ final class PreviewMesher
             finally
             {
                 BlockModelLighter.clearCache();
-                sink.flush();
             }
 
             return new PreviewModel.Section(sink.finish(), specials.toIntArray());
@@ -1175,7 +1172,7 @@ final class PreviewMesher
     }
 
     /**
-     * Приёмник одной секции: квады блоков по слоям из {@code BlockQuadOutput} и вершины жидкостей из
+     * Приёмник одной секции: квады блоков по слоям из {@code BlockQuadOutput} и квады жидкостей из
      * {@code FluidRenderer} (у них координаты внутри секции — прибавляем угол секции).
      */
     private static final class Sink
@@ -1190,18 +1187,14 @@ final class PreviewMesher
 
         final BlockQuadOutput layered = (x, y, z, quad, instance) -> this.put(layerOf(quad.materialInfo().layer()), x, y, z, quad, instance);
         final BlockQuadOutput solid = (x, y, z, quad, instance) -> this.put(PreviewModel.SOLID, x, y, z, quad, instance);
-        final FluidVertices vertices;
+        /** С 26.4 жидкость приходит готовыми квадами: цвет один на квад, яркость грани — отдельным числом 0…255. */
         final FluidRenderer.Output fluids;
 
         Sink(int windingSign, int ox, int oy, int oz)
         {
             this.windingSign = windingSign;
-            this.vertices = new FluidVertices(ox, oy, oz);
-            this.fluids = layer ->
-            {
-                this.vertices.target(layerOf(layer));
-                return this.vertices;
-            };
+            this.fluids = (layer, x, y, z, quad, color, brightness, lightCoords) ->
+                    this.put(layerOf(layer), x + ox, y + oy, z + oz, quad, ARGB.scaleRGB(color, brightness));
         }
 
         private PreviewModel.Quads quads(int layer)
@@ -1217,19 +1210,29 @@ final class PreviewMesher
             return quads;
         }
 
+        /** Квад блока: с 26.4 цвет вершины = общий цвет квада × яркость этой вершины (как в {@code VertexConsumer.putBakedQuad}). */
         private void put(int layer, float x, float y, float z, BakedQuad quad, QuadInstance instance)
         {
+            int tint = instance.getColor();
+
             for (int v = 0; v < 4; ++v)
             {
-                Vector3fc corner = quad.position(v);
-                long uv = quad.packedUV(v);
+                this.corner(v, x, y, z, quad);
+                this.c[v] = BuildStatus.tint(this.status, ARGB.scaleRGB(tint, instance.getBrightness(v)));
+            }
 
-                this.p[v * 3] = corner.x() + x;
-                this.p[v * 3 + 1] = corner.y() + y;
-                this.p[v * 3 + 2] = corner.z() + z;
-                this.t[v * 2] = UVPair.unpackU(uv);
-                this.t[v * 2 + 1] = UVPair.unpackV(uv);
-                this.c[v] = BuildStatus.tint(this.status, instance.getColor(v));
+            this.quads(layer).put(this.p, this.t, this.c);
+        }
+
+        /** Квад жидкости: цвет (уже с яркостью грани) один на все четыре вершины. */
+        private void put(int layer, float x, float y, float z, BakedQuad quad, int color)
+        {
+            int tinted = BuildStatus.tint(this.status, color);
+
+            for (int v = 0; v < 4; ++v)
+            {
+                this.corner(v, x, y, z, quad);
+                this.c[v] = tinted;
             }
 
             this.quads(layer).put(this.p, this.t, this.c);
@@ -1263,9 +1266,16 @@ final class PreviewMesher
             }
         }
 
-        void flush()
+        private void corner(int v, float x, float y, float z, BakedQuad quad)
         {
-            this.vertices.commit();
+            Vector3fc corner = quad.position(v);
+            long uv = quad.packedUV(v);
+
+            this.p[v * 3] = corner.x() + x;
+            this.p[v * 3 + 1] = corner.y() + y;
+            this.p[v * 3 + 2] = corner.z() + z;
+            this.t[v * 2] = UVPair.unpackU(uv);
+            this.t[v * 2 + 1] = UVPair.unpackV(uv);
         }
 
         @Nullable PreviewModel.Quads[] finish()
@@ -1289,132 +1299,6 @@ final class PreviewMesher
                 case TRANSLUCENT -> PreviewModel.TRANSLUCENT;
                 default -> PreviewModel.CUTOUT;
             };
-        }
-
-        /**
-         * Вершины жидкости: {@code FluidRenderer} пишет их по одной через 11-аргументный
-         * {@code addVertex} (позиция, цвет, UV, …). Квад собирается из четырёх и уходит в слой при
-         * следующей вершине или по {@link #commit()}.
-         */
-        private final class FluidVertices implements VertexConsumer
-        {
-            private final float ox;
-            private final float oy;
-            private final float oz;
-            private final float[] vp = new float[12];
-            private final float[] vt = new float[8];
-            private final int[] vc = new int[4];
-            private int layer = PreviewModel.TRANSLUCENT;
-            private int n;
-
-            FluidVertices(int ox, int oy, int oz)
-            {
-                this.ox = ox;
-                this.oy = oy;
-                this.oz = oz;
-            }
-
-            void target(int layer)
-            {
-                if (layer != this.layer)
-                {
-                    this.commit();
-                    this.layer = layer;
-                }
-            }
-
-            void commit()
-            {
-                if (this.n == 4)
-                {
-                    for (int i = 0; i < 4; ++i)
-                    {
-                        this.vc[i] = BuildStatus.tint(Sink.this.status, this.vc[i]);
-                    }
-
-                    Sink.this.quads(this.layer).put(this.vp, this.vt, this.vc);
-                }
-
-                this.n = 0;
-            }
-
-            @Override
-            public VertexConsumer addVertex(float x, float y, float z)
-            {
-                if (this.n == 4)
-                {
-                    this.commit();
-                }
-
-                int i = this.n++;
-                this.vp[i * 3] = x + this.ox;
-                this.vp[i * 3 + 1] = y + this.oy;
-                this.vp[i * 3 + 2] = z + this.oz;
-                this.vt[i * 2] = 0.0F;
-                this.vt[i * 2 + 1] = 0.0F;
-                this.vc[i] = -1;
-
-                return this;
-            }
-
-            @Override
-            public VertexConsumer setColor(int r, int g, int b, int a)
-            {
-                return this.setColor((a & 0xFF) << 24 | (r & 0xFF) << 16 | (g & 0xFF) << 8 | (b & 0xFF));
-            }
-
-            @Override
-            public VertexConsumer setColor(int argb)
-            {
-                if (this.n > 0)
-                {
-                    this.vc[this.n - 1] = argb;
-                }
-
-                return this;
-            }
-
-            @Override
-            public VertexConsumer setUv(float u, float v)
-            {
-                if (this.n > 0)
-                {
-                    this.vt[(this.n - 1) * 2] = u;
-                    this.vt[(this.n - 1) * 2 + 1] = v;
-                }
-
-                return this;
-            }
-
-            @Override
-            public VertexConsumer setUv1(int u, int v)
-            {
-                return this;
-            }
-
-            @Override
-            public VertexConsumer setUv2(int u, int v)
-            {
-                return this;
-            }
-
-            @Override
-            public VertexConsumer setUv3(float u, float v)
-            {
-                return this;
-            }
-
-            @Override
-            public VertexConsumer setNormal(float x, float y, float z)
-            {
-                return this;
-            }
-
-            @Override
-            public VertexConsumer setLineWidth(float width)
-            {
-                return this;
-            }
         }
     }
 }

@@ -5,7 +5,7 @@ import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.resources.Identifier;
 
 /**
@@ -106,7 +106,7 @@ public final class Vanilla
 
         lastClickAt = now;
         Minecraft.getInstance().getSoundManager().play(net.minecraft.client.resources.sounds.SimpleSoundInstance.forUI(
-                net.minecraft.sounds.SoundEvents.UI_BUTTON_CLICK, 1.0F));
+                net.minecraft.sounds.SoundEvents.UI_BUTTON_CLICK));
     }
 
     /** Звук появления уведомления Minecraft — только в ванильном стиле. */
@@ -121,7 +121,7 @@ public final class Vanilla
         playUi(net.minecraft.sounds.SoundEvents.UI_TOAST_OUT);
     }
 
-    private static void playUi(net.minecraft.sounds.SoundEvent sound)
+    private static void playUi(net.minecraft.core.Holder<net.minecraft.sounds.SoundEvent> sound)
     {
         if (Style.vanilla())
         {
@@ -140,7 +140,7 @@ public final class Vanilla
     {
         if (w > 0 && h > 0)
         {
-            ctx.blitSprite(RenderPipelines.GUI_TEXTURED, sprite, x, y, w, h);
+            ctx.blitSprite(GuiPipeline.TEXTURED, sprite, x, y, w, h);
         }
     }
 
@@ -295,7 +295,7 @@ public final class Vanilla
         if (w > 0 && h > 0)
         {
             int a = Math.round(Ui.clamp01(alpha) * 255.0F);
-            ctx.blitSprite(RenderPipelines.GUI_TEXTURED, TOAST, x, y, w, h, (a << 24) | 0x00FFFFFF);
+            ctx.blitSprite(GuiPipeline.TEXTURED, TOAST, x, y, w, h, (a << 24) | 0x00FFFFFF);
         }
     }
 
@@ -304,7 +304,7 @@ public final class Vanilla
     {
         if (w > 0 && h > 0)
         {
-            ctx.blit(RenderPipelines.GUI_TEXTURED, texture, x, y, (float) x, (float) y, w, h, TILE, TILE);
+            ctx.blit(GuiPipeline.TEXTURED, texture, x, y, (float) x, (float) y, w, h, TILE, TILE);
         }
     }
 
@@ -355,7 +355,7 @@ public final class Vanilla
     {
         if (w > 0)
         {
-            ctx.blit(RenderPipelines.GUI_TEXTURED, inWorld() ? HEADER_SEPARATOR_INWORLD : HEADER_SEPARATOR,
+            ctx.blit(GuiPipeline.TEXTURED, inWorld() ? HEADER_SEPARATOR_INWORLD : HEADER_SEPARATOR,
                     x, y, 0.0F, 0.0F, w, 2, TILE, 2);
         }
     }
@@ -365,7 +365,7 @@ public final class Vanilla
     {
         if (w > 0)
         {
-            ctx.blit(RenderPipelines.GUI_TEXTURED, inWorld() ? FOOTER_SEPARATOR_INWORLD : FOOTER_SEPARATOR,
+            ctx.blit(GuiPipeline.TEXTURED, inWorld() ? FOOTER_SEPARATOR_INWORLD : FOOTER_SEPARATOR,
                     x, y, 0.0F, 0.0F, w, 2, TILE, 2);
         }
     }

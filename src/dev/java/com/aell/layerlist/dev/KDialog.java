@@ -611,25 +611,33 @@ final class KDialog
     {
         List<ButtonBase> out = new ArrayList<>();
 
-        try
+        // malilib 0.31 (26.4): кнопки лежат в общем списке widgets; до него — в отдельном buttons
+        for (String name : new String[] {"widgets", "buttons"})
         {
-            Field field = GuiBase.class.getDeclaredField("buttons");
-            field.setAccessible(true);
-
-            if (field.get(screen) instanceof List<?> list)
+            try
             {
-                for (Object o : list)
+                Field field = GuiBase.class.getDeclaredField(name);
+                field.setAccessible(true);
+
+                if (field.get(screen) instanceof List<?> list)
                 {
-                    if (o instanceof ButtonBase b)
+                    for (Object o : list)
                     {
-                        out.add(b);
+                        if (o instanceof ButtonBase b && ! out.contains(b))
+                        {
+                            out.add(b);
+                        }
                     }
                 }
             }
-        }
-        catch (ReflectiveOperationException e)
-        {
-            CovOut.log(DumpSchematics.TAG + "GuiBase.buttons не читается: " + e);
+            catch (NoSuchFieldException e)
+            {
+                // этой версии malilib такое поле не нужно
+            }
+            catch (ReflectiveOperationException e)
+            {
+                CovOut.log(DumpSchematics.TAG + "GuiBase." + name + " не читается: " + e);
+            }
         }
 
         return out;

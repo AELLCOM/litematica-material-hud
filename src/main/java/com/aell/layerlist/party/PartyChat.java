@@ -230,7 +230,7 @@ public final class PartyChat
         MutableComponent out = Component.empty();
         int[] left = { end };
 
-        message.visit((style, part) ->
+        message.visitUnbounded((style, part) ->
         {
             if (left[0] <= 0)
             {

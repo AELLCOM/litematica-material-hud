@@ -409,7 +409,7 @@ public final class BannerPinTest implements CovJob
                 if (at != null && mc.gui.screen() != null)
                 {
                     // На страницу шага: теперь полотна флагов рисуют обе карточки сразу
-                    mc.gui.screen().mouseScrolled(at[0], at[1], 0.0D, -1.0D);
+                    SupportTest.scroll(mc, at[0], at[1], -1.0D);
                 }
 
                 this.check("колёсико над флагом листает карточку под курсором, закреплённая на своей странице",

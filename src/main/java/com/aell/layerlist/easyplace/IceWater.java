@@ -480,7 +480,7 @@ public final class IceWater
     static boolean takesWater(net.minecraft.world.level.Level level, BlockPos pos, BlockState world)
     {
         return ! evaporates(level, pos) && world.getBlock() instanceof net.minecraft.world.level.block.LiquidBlockContainer block
-                && block.canPlaceLiquid(Minecraft.getInstance().player, level, pos, world, net.minecraft.world.level.material.Fluids.WATER);
+                && block.canPlaceLiquid(Minecraft.getInstance().player, level, pos, world, net.minecraft.world.level.material.Fluids.WATER.getSource());
     }
 
     private static boolean evaporates(net.minecraft.world.level.Level level, BlockPos pos)

@@ -2,7 +2,7 @@ package com.aell.layerlist.mixin.ghost;
 
 import com.mojang.renderpearl.api.buffers.GpuBuffer;
 import com.mojang.renderpearl.api.pipeline.IndexType;
-import fi.dy.masa.litematica.render.schematic.ChunkRenderGpuBuffers;
+import fi.dy.masa.litematica.render.schematic.buffers.ChunkRenderGpuBuffers;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import org.jetbrains.annotations.Nullable;

@@ -68,14 +68,7 @@ public final class Coverage
     {
         keepAlive = "1".equals(System.getenv("LL_COVERAGE_KEEP"));
 
-        // LL_NO_STRICT=1 — без строгой проверки отрисовки, как у игрока: malilib в dev включает IS_RUNNING_IN_IDE,
-        // а на этой проверке падает сам Iris с шейдерами (CenterDepthSampler). Нужно до загрузки FrontendGpuDevice.
-        if ("1".equals(System.getenv("LL_NO_STRICT")))
-        {
-            net.minecraft.SharedConstants.IS_RUNNING_IN_IDE = false;
-            CovOut.log("[COVERAGE] строгая проверка отрисовки выключена (IS_RUNNING_IN_IDE=false)");
-        }
-
+        // LL_NO_STRICT здесь нет: в 26.4 у игры больше нет переменной IS_RUNNING_IN_IDE
         String modes = System.getenv("LL_COVERAGE");
 
         // LL_UI_VANILLA=0|1|2 — оформление на весь прогон (Aell UI / Vanilla / Vanilla+), для туров по окнам
@@ -421,6 +414,22 @@ public final class Coverage
         {
             CovArena.prepare(server);
             CovOut.log("готовлю площадку");
+
+            // LL_AUDIT=1 — проверка всех миксинов разом: Mixin применяет и те, чьи классы-цели игра ещё не грузила,
+            // и пишет ошибки в лог (перенос на новую версию игры: require = 0 иначе молчит до первого открытия экрана)
+            if ("1".equals(System.getenv("LL_AUDIT")))
+            {
+                try
+                {
+                    org.spongepowered.asm.mixin.MixinEnvironment.getCurrentEnvironment().audit();
+                    CovOut.log("аудит миксинов: прошёл без исключения (ошибки, если есть, выше в логе)");
+                }
+                catch (RuntimeException | LinkageError e)
+                {
+                    CovOut.log("аудит миксинов: ОШИБКА " + e);
+                    e.printStackTrace(System.out);
+                }
+            }
             // Litematica в одиночной игре снимает с сервера проверку точки клика (не дальше блока от середины
             // кликнутого блока) — настоящий сервер такие клики молча выбрасывает. Стенд по умолчанию строгий, как
             // сервер (10.10.2026: подушки на снегу вставали на стенде и не вставали на сервере); LL_SP_BYPASS=1 — как было

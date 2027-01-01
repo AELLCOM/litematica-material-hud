@@ -1,7 +1,7 @@
 package com.aell.ui;
 
 import fi.dy.masa.malilib.render.GuiContext;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.resources.Identifier;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
@@ -352,7 +352,7 @@ public final class Paint
 
     public static void texture(GuiContext ctx, Identifier texture, int x, int y, int size)
     {
-        ctx.blit(RenderPipelines.GUI_TEXTURED, texture, x, y, 0.0F, 0.0F, size, size, size, size);
+        ctx.blit(GuiPipeline.TEXTURED, texture, x, y, 0.0F, 0.0F, size, size, size, size);
     }
 
     public static void midText(GuiContext ctx, Font font, String text, int x, int y, int h, int color, boolean shadow)

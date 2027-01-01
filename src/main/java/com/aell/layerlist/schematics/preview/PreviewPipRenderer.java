@@ -1,5 +1,6 @@
 package com.aell.layerlist.schematics.preview;
 
+import net.minecraft.client.renderer.RenderPassLayouts;
 import com.mojang.blaze3d.ProjectionType;
 import com.mojang.blaze3d.platform.Lighting;
 import com.mojang.blaze3d.systems.RenderSystem;
@@ -29,7 +30,7 @@ import net.minecraft.client.gui.render.TextureSetup;
 import net.minecraft.client.gui.render.pip.PictureInPictureRenderer;
 import net.minecraft.client.renderer.Projection;
 import net.minecraft.client.renderer.ProjectionMatrixBuffer;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.renderer.StagedVertexBuffer;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.SubmitNodeStorage;
@@ -379,8 +380,8 @@ final class PreviewPipRenderer extends PictureInPictureRenderer<PreviewRenderSta
         GpuBuffer indexBuffer = indices.getBuffer(Math.max(1, maxQuads) * 6);
         FeatureRenderDispatcher.PreparedFrame frame = features.prepareFrame(this.gpuSubmits);
 
-        try (frame; RenderPass pass = device.createCommandEncoder().createRenderPass(() -> "Material HUD preview", this.gpuColorView,
-                Optional.empty(), this.gpuDepthView, OptionalDouble.empty()))
+        try (frame; RenderPass pass = device.createCommandEncoder().createRenderPass(() -> "Material HUD preview",
+                RenderPassLayouts.COLOR_DEPTH, this.gpuColorView, Optional.empty(), this.gpuDepthView, OptionalDouble.empty()))
         {
             RenderSystem.bindDefaultUniforms(pass);
 
@@ -601,7 +602,7 @@ final class PreviewPipRenderer extends PictureInPictureRenderer<PreviewRenderSta
     {
         float u0 = state.flipX() ? 1.0F : 0.0F;
         float v0 = state.flipY() ? 0.0F : 1.0F;
-        gui.addBlitToCurrentLayer(new BlitRenderState(RenderPipelines.GUI_TEXTURED_PREMULTIPLIED_ALPHA,
+        gui.addBlitToCurrentLayer(new BlitRenderState(GuiPipeline.TEXTURED_PREMULTIPLIED_ALPHA,
                 TextureSetup.singleTexture(this.gpuColorView, RenderSystem.getSamplerCache().getRepeat(FilterMode.NEAREST)),
                 state.pose(), state.x0(), state.y0(), state.x1(), state.y1(), u0, 1.0F - u0, v0, 1.0F - v0, -1,
                 state.scissorArea(), null));
@@ -722,7 +723,7 @@ final class PreviewPipRenderer extends PictureInPictureRenderer<PreviewRenderSta
 
         float u0 = state.flipX() ? 1.0F : 0.0F;
         float v0 = state.flipY() ? 0.0F : 1.0F;
-        gui.addBlitToCurrentLayer(new BlitRenderState(RenderPipelines.GUI_TEXTURED_PREMULTIPLIED_ALPHA,
+        gui.addBlitToCurrentLayer(new BlitRenderState(GuiPipeline.TEXTURED_PREMULTIPLIED_ALPHA,
                 TextureSetup.singleTexture(view, RenderSystem.getSamplerCache().getRepeat(FilterMode.NEAREST)),
                 state.pose(), state.x0(), state.y0(), state.x1(), state.y1(), u0, 1.0F - u0, v0, 1.0F - v0, -1,
                 state.scissorArea(), null));
