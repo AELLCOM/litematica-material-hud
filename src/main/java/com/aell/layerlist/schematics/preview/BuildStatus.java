@@ -4,24 +4,29 @@ import com.aell.layerlist.core.SchematicBlocks;
 import com.aell.layerlist.schematics.library.VoxelSnapshot;
 import fi.dy.masa.litematica.data.DataManager;
 import fi.dy.masa.litematica.schematic.LitematicaSchematic;
+import fi.dy.masa.litematica.schematic.container.LitematicaBlockStateContainer;
 import fi.dy.masa.litematica.schematic.placement.SchematicPlacement;
+import fi.dy.masa.litematica.schematic.placement.SubRegionPlacement;
 import fi.dy.masa.litematica.util.PositionUtils;
 import fi.dy.masa.litematica.world.SchematicWorldHandler;
 import fi.dy.masa.litematica.world.WorldSchematic;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Vec3i;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.chunk.status.ChunkStatus;
 import org.jetbrains.annotations.Nullable;
 
 /**
  * Готовность постройки по блокам — для 3D-превью «блок в блок» (запрос 09.10.2026). Каждая клетка снимка
  * схемы сверяется с миром на месте размещения: тот же блок — {@link #BUILT}, пусто — {@link #MISSING},
- * другой блок — {@link #WRONG}; чанк не загружен — {@link #UNKNOWN}. Ожидаемый блок берётся из мира схемы
- * Litematica (там он уже повёрнут и отражён, как у размещения).
+ * другой блок — {@link #WRONG}; чанк не загружен или подрегион выключен — {@link #UNKNOWN}. Ожидаемый блок берётся из
+ * контейнеров схемы ({@link SchematicBlocks}: уже повёрнут и отражён, как у размещения).
  *
  * <p>Сборщик модели красит грани: построенные — как есть, непостроенные — тёмным голубоватым «призраком»,
  * чужие — красным оттенком. Считается кусками на клиентском потоке ({@link Scan}), только у снимка 1:1.
@@ -107,6 +112,7 @@ public final class BuildStatus
         private final @Nullable SchematicBlocks blocks;
         private final BlockPos origin;
         private final BlockPos min;
+        private final List<Part> parts = new ArrayList<>();
         private final byte[] cells;
         private final BlockPos.MutableBlockPos local = new BlockPos.MutableBlockPos();
         private final BlockPos.MutableBlockPos world = new BlockPos.MutableBlockPos();
@@ -125,6 +131,11 @@ public final class BuildStatus
             LitematicaSchematic schematic = placement.getSchematic();
             this.min = schematic != null ? enclosingMin(schematic) : BlockPos.ZERO;
             this.cells = new byte[(int) snapshot.volume()];
+
+            if (schematic != null)
+            {
+                this.addParts(placement, schematic);
+            }
         }
 
         /**
@@ -142,6 +153,59 @@ public final class BuildStatus
             this.origin = worldMin;
             this.min = BlockPos.ZERO;
             this.cells = new byte[(int) snapshot.volume()];
+        }
+
+        private void addParts(SchematicPlacement placement, LitematicaSchematic schematic)
+        {
+            Map<String, BlockPos> sizes = schematic.getAreaSizes();
+
+            for (Map.Entry<String, BlockPos> area : schematic.getAreaPositions().entrySet())
+            {
+                BlockPos size = sizes.get(area.getKey());
+                LitematicaBlockStateContainer container = schematic.getSubRegionContainer(area.getKey());
+                SubRegionPlacement sub = placement.getRelativeSubRegionPlacement(area.getKey());
+
+                if (size == null || container == null || sub == null || ! sub.isEnabled())
+                {
+                    continue;
+                }
+
+                BlockPos pos = area.getValue();
+                BlockPos corner = pos.offset(size.getX() < 0 ? size.getX() + 1 : 0, size.getY() < 0 ? size.getY() + 1 : 0,
+                        size.getZ() < 0 ? size.getZ() + 1 : 0);
+                BlockPos shift = PositionUtils.getTransformedBlockPos(sub.getPos(), placement.getMirror(),
+                        placement.getRotation()).offset(this.origin);
+                this.parts.add(new Part(sub, container, pos, corner, shift));
+            }
+        }
+
+        /**
+         * Клетка {@code local} (координаты файла) → {@link #world} по своему подрегиону: его в настройках размещения
+         * могли сдвинуть, повернуть или выключить. {@code false} — включённого подрегиона с блоком тут нет.
+         */
+        private boolean toWorld(SchematicPlacement placement)
+        {
+            for (Part part : this.parts)
+            {
+                int x = this.local.getX() - part.corner().getX();
+                int y = this.local.getY() - part.corner().getY();
+                int z = this.local.getZ() - part.corner().getZ();
+                Vec3i size = part.container().getSize();
+
+                if (x < 0 || y < 0 || z < 0 || x >= size.getX() || y >= size.getY() || z >= size.getZ()
+                        || part.container().get(x, y, z).isAir())
+                {
+                    continue;
+                }
+
+                BlockPos turned = PositionUtils.getTransformedPlacementPosition(this.local.subtract(part.filePos()),
+                        placement, part.sub());
+                this.world.setWithOffset(part.shift(), turned.getX(), turned.getY(), turned.getZ());
+
+                return true;
+            }
+
+            return false;
         }
 
         /** Пройти до {@code budget} клеток; истина — готово. */
@@ -172,6 +236,8 @@ public final class BuildStatus
                     continue;
                 }
 
+                boolean placed = true;
+
                 if (this.placement == null)
                 {
                     this.world.set(x + this.origin.getX(), y + this.origin.getY(), z + this.origin.getZ());
@@ -179,14 +245,14 @@ public final class BuildStatus
                 else
                 {
                     this.local.set(x + this.min.getX(), y + this.min.getY(), z + this.min.getZ());
-                    BlockPos turned = PositionUtils.getTransformedBlockPos(this.local, this.placement.getMirror(),
-                            this.placement.getRotation());
-                    this.world.set(turned.getX() + this.origin.getX(), turned.getY() + this.origin.getY(),
-                            turned.getZ() + this.origin.getZ());
+                    placed = this.toWorld(this.placement);
                 }
+
                 byte status = UNKNOWN;
 
-                if (mc.level.hasChunk(this.world.getX() >> 4, this.world.getZ() >> 4))
+                // Level.hasChunk у клиента всегда true, а пустой чанк вместо незагруженного выдал бы «не построено»
+                if (placed && mc.level.getChunkSource().getChunk(this.world.getX() >> 4, this.world.getZ() >> 4,
+                        ChunkStatus.FULL, false) != null)
                 {
                     BlockState wanted = this.blocks != null ? this.blocks.getBlockState(this.world)
                             : schematicWorld.getBlockState(this.world);
@@ -218,6 +284,10 @@ public final class BuildStatus
                     this.built, this.known);
         }
     }
+
+    /** Подрегион размещения для сверки: где он лежит в файле и где его начало стоит в мире. */
+    private record Part(SubRegionPlacement sub, LitematicaBlockStateContainer container, BlockPos filePos,
+            BlockPos corner, BlockPos shift) {}
 
     /** Минимальный угол всех регионов схемы — от него считает снимок библиотеки. */
     static BlockPos enclosingMin(LitematicaSchematic schematic)

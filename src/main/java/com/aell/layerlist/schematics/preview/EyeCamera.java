@@ -174,7 +174,7 @@ public final class EyeCamera
      * Блок под точкой окна ({@code px}, {@code py} — от центра окна, Y вниз): луч из глаза. Вода и другие жидкости
      * пропускаются — щелчок по воде выбирает дно. {@code null} — луч никуда не попал.
      */
-    public int @Nullable [] pick(double px, double py, int height)
+    public int @Nullable [] pick(double px, double py, int height, int maxY)
     {
         VoxelSnapshot s = this.snapshot;
 
@@ -186,11 +186,12 @@ public final class EyeCamera
         float focal = focal(height);
         float[] dirView = { (float) px / focal, (float) -py / focal, -1.0F };
         float[] dir = PreviewCamera.Key.toWorld(this.yaw, this.pitch, dirView);
-        return pickRay(s, this.eyeX, this.eyeY, this.eyeZ, dir[0], dir[1], dir[2]);
+        return pickRay(s, this.eyeX, this.eyeY, this.eyeZ, dir[0], dir[1], dir[2], maxY);
     }
 
-    /** Первая непустая клетка по лучу (жидкости — насквозь); DDA по сетке снимка. */
-    public static int @Nullable [] pickRay(VoxelSnapshot s, float ox, float oy, float oz, float dx, float dy, float dz)
+    /** Первая непустая клетка по лучу (жидкости и слои выше {@code maxY}, срезанные, — насквозь); DDA по сетке снимка. */
+    public static int @Nullable [] pickRay(VoxelSnapshot s, float ox, float oy, float oz, float dx, float dy, float dz,
+            int maxY)
     {
         float len = (float) Math.sqrt(dx * dx + dy * dy + dz * dz);
 
@@ -234,7 +235,7 @@ public final class EyeCamera
             {
                 BlockState state = s.get(x, y, z);
 
-                if (! state.isAir() && ! liquid(state))
+                if (y <= maxY && ! state.isAir() && ! liquid(state))
                 {
                     return new int[] { x, y, z };
                 }

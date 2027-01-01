@@ -42,6 +42,19 @@ public final class EasyPlaceBridge
         return com.aell.layerlist.ghost.HiddenGhosts.hidden(pos);
     }
 
+    /** То же для сущностей: стойка, рамка или подушка из чужой доли в Party или та, для которой с собой нет предмета. */
+    public static boolean ghostEntityHidden(net.minecraft.world.entity.Entity ghost)
+    {
+        return com.aell.layerlist.core.SchematicEntities.hiddenByInventory(ghost)
+                || com.aell.layerlist.core.SchematicEntities.hiddenByParty(ghost);
+    }
+
+    /** Ячейку хотбара 0–8 игрок запер: сосед тоже ничего из неё не берёт и ничего туда не кладёт. */
+    public static boolean slotLocked(int slot)
+    {
+        return com.aell.layerlist.core.HotbarLocks.locked(slot);
+    }
+
     /** Только запись своего файла: ничего у соседа не зовём, чтобы сохранение не зацикливалось. */
     public static void saveOwn()
     {

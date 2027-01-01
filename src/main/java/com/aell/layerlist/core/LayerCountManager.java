@@ -3,6 +3,7 @@ package com.aell.layerlist.core;
 import com.aell.layerlist.api.CountScope;
 import com.aell.layerlist.api.LayerListApi;
 import com.aell.layerlist.config.LayerListConfigs;
+import com.aell.layerlist.party.PartyCells;
 import com.aell.layerlist.party.Parties;
 import com.aell.layerlist.easyplace.GrowingPlants;
 import com.aell.layerlist.easyplace.ItemData;
@@ -103,6 +104,21 @@ public class LayerCountManager
     private static final long STAND_WORK_COST = 96L;
     /** Клетка ближе стольких блоков к незагруженному чанку: её опора может стоять там — «не поставить» не утверждаем. */
     private static final int UNLOADED_MARGIN = 2;
+    /**
+     * Сколько тик счёта HUD может занять поток рендера, нс (28.12.2026). Тик идёт в кадре: пока он считает, мышь стоит.
+     * Проверяется между чанками: один чанк досчитывается всегда.
+     */
+    private static final long TICK_NANOS = 2_000_000L;
+    /** Готовый счёт чанка ({@link #tallies}) живёт столько, если в нём ничего не менялось; у игрока под ногами — меньше:
+     *  узор флага и черепки горшка меняются без смены блока. */
+    private static final long TALLY_TTL_MS = 30_000L;
+    private static final long TALLY_NEAR_TTL_MS = 5_000L;
+    /** Рядом поставили блок, но не у самой границы: чанк решится заново не сразу, а через столько. */
+    private static final long NEIGHBOUR_MS = 3_000L;
+    /** Блоки менялись — новый счёт не чаще, чем раз в столько тиков. */
+    private static final int BLOCKS_GAP_TICKS = 4;
+    /** Готовый чанк в бюджете тика — как столько клеток. */
+    private static final long TALLY_COST = 512L;
 
     /** Строки на экране: {@link #allEntries} за вычетом склада, если он учитывается ({@link #syncStock}). */
     private List<MaterialListEntry> entries = Collections.emptyList();
@@ -154,6 +170,17 @@ public class LayerCountManager
     /** Когда решён чанк из {@link #standKnown} ({@code Util.getMillis}). */
     private final it.unimi.dsi.fastutil.longs.Long2LongOpenHashMap standKnownAt = new it.unimi.dsi.fastutil.longs.Long2LongOpenHashMap();
     private String standSignature = "";
+    /**
+     * Готовый счёт чанков прошлого прохода (28.12.2026, жалоба владельца: «задержка между мышкой и игрой» при стройке).
+     * Раньше каждый поставленный блок пересчитывал всю схему: на 118 слоях — до 50 мс в кадре. Годен, пока в чанке ничего
+     * не менялось ({@link #onWorldBlockChanged}), сам чанк и подпись счёта те же и не вышел срок. Только у панели HUD.
+     */
+    private final Long2ObjectOpenHashMap<Tally> tallies = new Long2ObjectOpenHashMap<>();
+    private String tallySignature = "";
+    /** Для самопроверки: чанков последнего прохода взято готовыми. */
+    private int talliesReused;
+    /** Для самопроверки: считать всё заново, без готовых чанков. */
+    public static boolean forceFull;
     /** Скрытых клеток в идущем проходе и в последнем опубликованном. */
     private long hiddenCounting;
     private long blocksHidden;
@@ -167,6 +194,8 @@ public class LayerCountManager
     private int page;
 
     private boolean counting;
+    /** Мир, по которому идёт проход: сменился (портал, другой сервер) — чанки нового досчитывать в прежний счёт нельзя. */
+    private @Nullable Object countingLevel;
     private ArrayListMultimap<ChunkPos, ChunkBox> boxesInChunks = ArrayListMultimap.create();
     private final ArrayDeque<ChunkPos> pendingChunks = new ArrayDeque<>();
     private int unverifiedCounting;
@@ -182,6 +211,8 @@ public class LayerCountManager
     // Сущности схемы (стойки, подушки, рамки, картины…) — по чанкам, а счёт по предмету, которым
     // сущность ставится. Итог берётся из данных схемы, как у блоков; сверка — в загруженных чанках.
     private final ArrayListMultimap<ChunkPos, SchematicEntities.Wanted> entitiesInChunks = ArrayListMultimap.create();
+    /** Регионы схем с Party в этом счёте: по ним опоры вне слоя и сущности узнают, чьи они ({@link PartyCells}). */
+    private final List<PartyRegion> partyRegions = new ArrayList<>();
     private Object2IntOpenHashMap<DataItems.Key> entityTotal = new Object2IntOpenHashMap<>();
     private Object2IntOpenHashMap<DataItems.Key> entityMissing = new Object2IntOpenHashMap<>();
     private Object2IntOpenHashMap<DataItems.Key> entityMismatch = new Object2IntOpenHashMap<>();
@@ -189,6 +220,43 @@ public class LayerCountManager
     private String lastRangeSignature = "";
     private int idleTicks;
     private boolean dirty = true;
+    /** Поменялись блоки у схемы: пересчитать, но не на каждый блок отдельно ({@link #BLOCKS_GAP_TICKS}). */
+    private boolean blocksDirty;
+
+    /** Счёт одного чанка — ровно то, что он добавил в общий. */
+    private static final class Tally
+    {
+        private final Object2IntOpenHashMap<BlockState> total;
+        private final Object2IntOpenHashMap<BlockState> missing;
+        private final Object2IntOpenHashMap<BlockState> mismatch;
+        private final Object2IntOpenHashMap<DataItems.Key> dataTotal;
+        private final Object2IntOpenHashMap<DataItems.Key> dataMissing;
+        private final Object2IntOpenHashMap<DataItems.Key> dataMismatch;
+        private final long hidden;
+        /** Чанк мира или запись кэша проверки, по которым считали: сменились — счёт не годится. */
+        private final java.lang.ref.WeakReference<Object> source;
+        private final boolean hasSource;
+        private long expires;
+
+        private Tally(LayerCountManager from, long hidden, @Nullable Object source, long expires)
+        {
+            this.total = from.countsTotal;
+            this.missing = from.countsMissing;
+            this.mismatch = from.countsMismatch;
+            this.dataTotal = from.dataTotal;
+            this.dataMissing = from.dataMissing;
+            this.dataMismatch = from.dataMismatch;
+            this.hidden = hidden;
+            this.source = new java.lang.ref.WeakReference<>(source);
+            this.hasSource = source != null;
+            this.expires = expires;
+        }
+
+        private boolean fits(@Nullable Object now, long time)
+        {
+            return time < this.expires && (this.hasSource ? this.source.get() == now && now != null : now == null);
+        }
+    }
 
     /**
      * Снимок последнего честного счёта. Litematica хранит размещения по измерениям, поэтому
@@ -524,6 +592,8 @@ public class LayerCountManager
         this.standKnown.clear();
         this.standKnownAt.clear();
         this.standSignature = "";
+        this.tallies.clear();
+        this.tallySignature = "";
         this.hideView = null;
         this.unverifiedChunks = 0;
         this.cachedChunks = 0;
@@ -542,6 +612,7 @@ public class LayerCountManager
     private void abortCounting()
     {
         this.counting = false;
+        this.countingLevel = null;
         this.schematicBlocks = null;
         this.hideView = null;
         this.hiddenCounting = 0L;
@@ -567,10 +638,14 @@ public class LayerCountManager
     {
         if (mc.level == null || mc.player == null)
         {
-            SchematicEntities.forget();
-            if (this.hasData) { this.reset(); }
+            EntityMemory.close();
+            EntityReach.clear();
+            // Идущий первый проход тоже держит прежний мир (блоки схемы для опор)
+            if (this.hasData || this.counting) { this.reset(); }
             return;
         }
+
+        EntityMemory.tick();
 
         if (this.hasData)
         {
@@ -590,6 +665,13 @@ public class LayerCountManager
             }
         }
 
+        // Снимок не трогаем: в другом измерении он и покажется закреплённым
+        if (this.counting && mc.level != this.countingLevel)
+        {
+            this.abortCounting();
+            this.dirty = true;
+        }
+
         if (this.counting)
         {
             this.processChunks(mc);
@@ -598,7 +680,8 @@ public class LayerCountManager
 
         ++this.idleTicks;
 
-        if (this.dirty || this.idleTicks >= LayerListConfigs.REFRESH_INTERVAL.getIntegerValue())
+        if (this.dirty || (this.blocksDirty && this.idleTicks >= BLOCKS_GAP_TICKS)
+                || this.idleTicks >= LayerListConfigs.REFRESH_INTERVAL.getIntegerValue())
         {
             this.startRecount(mc);
         }
@@ -643,6 +726,7 @@ public class LayerCountManager
     private void startRecount(Minecraft mc)
     {
         this.dirty = false;
+        this.blocksDirty = false;
         this.idleTicks = 0;
 
         CountScope scope = this.target.scope() ? LayerListApi.getCountScope() : null;
@@ -651,6 +735,7 @@ public class LayerCountManager
 
         this.abortCounting();
         this.placementNames.clear();
+        this.partyRegions.clear();
 
         LayerRange range = MaterialCutoff.countRange();
         boolean useLayers = (this.target.layers() || this.cutoffOnly()) && (! scopeActive || scope.applyLayerRange())
@@ -670,6 +755,9 @@ public class LayerCountManager
         // dm1 — статуя медного голема в другой позе — построено; обычный флаг, горшок, голова, а в мире с данными —
         // «стоит не то» (19.11.2026)
         cacheSig.append("|dm1");
+        // rp1 — растёкшаяся вода и лава как в схеме построены; трава и прочее заменяемое на месте блока — пустая клетка
+        // (24.12.2026)
+        cacheSig.append("|rp1");
         // hu — «Скрывать блоки без опоры» убирает клетки из счёта (19.11.2026): свой счёт и свои записи кэша, с
         // «Опорой с соседнего слоя» — третьи. Без режима подпись прежняя — старые записи кэша годятся.
         // hu2 (24.11.2026): опора с соседнего слоя — только вплотную к слою и только та, что ставится сама; столбик
@@ -697,6 +785,15 @@ public class LayerCountManager
                     .append(placement.getMirror()).append(':').append(System.identityHashCode(schematic));
             // Замена блоков в схеме (0.0.27) — другой набор блоков: кэш дальних чанков от прежнего не годится
             cacheSig.append(BlockReplacements.signature(schematic));
+            // Party: в счёт идут только клетки показанного участника — свой счёт и свои записи кэша
+            PartyCells.Mine mine = PartyCells.mine(schematic);
+
+            if (mine != null)
+            {
+                cacheSig.append(mine.signature());
+                // ps1 — опора за слоем у клетки напарника (28.12.2026): прежние записи кэша её не знают
+                cacheSig.append("|ps1");
+            }
 
             // У выключенного размещения Litematica не отдаёт подобластей «размещение включено» — вкладке нужны любые,
             // кроме подобластей, выключенных игроком по отдельности (эту часть строить не надо)
@@ -732,8 +829,14 @@ public class LayerCountManager
                     cacheSig.append(':').append(worldBox.getPos1()).append('>').append(worldBox.getPos2());
                 }
 
+                byte[] owners = mine == null ? null : mine.owners().of(regionName, container);
                 RegionRef region = new RegionRef(placement, subRegion, schematic, regionName, container,
-                        schematic.getBlockEntityMapForRegion(regionName));
+                        schematic.getBlockEntityMapForRegion(regionName), owners, mine == null ? - 1 : mine.member());
+
+                if (mine != null)
+                {
+                    this.partyRegions.add(new PartyRegion(region, List.copyOf(worldBoxes), mine));
+                }
                 BiConsumer<ChunkPos, IntBoundingBox> collector = (pos, box) -> this.clampAndAddBox(pos, box, region);
 
                 if (useLayers)
@@ -754,6 +857,14 @@ public class LayerCountManager
                 BlockPos at = wanted.blockPos();
 
                 if ((useLayers && ! range.isPositionWithinRange(at)) || (scopeActive && ! inScope(scopeBoxes, at)))
+                {
+                    continue;
+                }
+
+                // Party: сущность считает только тот участник, за кем она (по месту и предмету)
+                PartyRegion party = this.partyRegionAt(at);
+
+                if (party != null && ! wanted.items().isEmpty() && ! party.mine().entity(wanted.items().get(0), at))
                 {
                     continue;
                 }
@@ -834,6 +945,15 @@ public class LayerCountManager
             this.standSignature = "";
         }
 
+        String tallySig = dimensionId(mc) + "#" + cacheSig + "#" + supportSig + "#" + Shortfall.current();
+
+        if (! this.target.hud() || forceFull || ! tallySig.equals(this.tallySignature))
+        {
+            this.tallies.clear();
+            this.tallySignature = tallySig;
+        }
+
+        this.talliesReused = 0;
         this.cache.ensure(mc, cacheSig.toString());
         this.pendingChunks.addAll(this.boxesInChunks.keySet());
 
@@ -846,6 +966,7 @@ public class LayerCountManager
         }
 
         this.counting = true;
+        this.countingLevel = mc.level;
     }
 
     private static boolean inScope(List<Box> scopeBoxes, BlockPos pos)
@@ -969,9 +1090,14 @@ public class LayerCountManager
         final boolean deepSupports = ! this.hideMode;
         GhostSupport.takeStandWork();
         final long standNow = Util.getMillis();
+        // Таблица «Материалы» считает на своём открытом экране — ей быстрее важнее, чем ровный кадр
+        final boolean smooth = this.target.hud();
+        final long deadline = System.nanoTime() + TICK_NANOS;
+        boolean first = true;
 
-        while (budget > 0 && ! this.pendingChunks.isEmpty())
+        while (budget > 0 && ! this.pendingChunks.isEmpty() && (! smooth || first || System.nanoTime() < deadline))
         {
+            first = false;
             ChunkPos pos = this.pendingChunks.poll();
             long chunkKey = chunkKey(pos);
             boolean verified = WorldUtils.isClientChunkLoaded(mc.level, pos.x(), pos.z());
@@ -991,6 +1117,36 @@ public class LayerCountManager
                     ++this.unverifiedCounting;
                 }
             }
+
+            Object source = verified ? mc.level.getChunkSource().getChunk(pos.x(), pos.z(),
+                    net.minecraft.world.level.chunk.status.ChunkStatus.FULL, false) : cached;
+            // Идёт поиск опор вне слоя — чанк нужен целиком: опоры в готовом счёте не записаны
+            Tally ready = smooth && blocks == null ? this.tallies.get(chunkKey) : null;
+
+            if (ready != null && ready.fits(source, standNow))
+            {
+                this.add(ready);
+                ++this.talliesReused;
+                budget -= TALLY_COST;
+                List<SchematicEntities.Wanted> readyEntities = this.entitiesInChunks.get(pos);
+
+                if (! readyEntities.isEmpty())
+                {
+                    this.countEntities(mc, readyEntities, verified ? schematicWorld : null, verified && ! snapshot, shortfall);
+                }
+
+                continue;
+            }
+
+            // Чанк считается в свои пустые счётчики, а в общие уходит в конце — так его счёт можно запомнить
+            final Tally whole = new Tally(this, this.hiddenCounting, null, 0L);
+            this.countsTotal = new Object2IntOpenHashMap<>();
+            this.countsMissing = new Object2IntOpenHashMap<>();
+            this.countsMismatch = new Object2IntOpenHashMap<>();
+            this.dataTotal = new Object2IntOpenHashMap<>();
+            this.dataMissing = new Object2IntOpenHashMap<>();
+            this.dataMismatch = new Object2IntOpenHashMap<>();
+            this.hiddenCounting = 0L;
 
             Object2IntOpenHashMap<BlockState> chunkMissing = verified ? new Object2IntOpenHashMap<>() : null;
             Object2IntOpenHashMap<BlockState> chunkMismatch = verified ? new Object2IntOpenHashMap<>() : null;
@@ -1164,21 +1320,31 @@ public class LayerCountManager
 
                     for (int z = startZ; z <= endZ; ++z)
                     {
-                        for (int x = startX; x <= endX; ++x)
+                        int rowX = base.getX() + (z - startZ) * stepZx;
+                        int rowZ = base.getZ() + (z - startZ) * stepZz;
+                        int length = endX - startX + 1;
+
+                        for (int step = nextBlock(region.container(), 0, length, rowX, containerY, rowZ, stepXx, stepXz); step < length;
+                                step = nextBlock(region.container(), step + 1, length, rowX, containerY, rowZ, stepXx, stepXz))
                         {
-                            int containerX = base.getX() + (x - startX) * stepXx + (z - startZ) * stepZx;
-                            int containerZ = base.getZ() + (x - startX) * stepXz + (z - startZ) * stepZz;
-
-                            if (containerX < 0 || containerX >= sizeX || containerZ < 0 || containerZ >= sizeZ)
-                            {
-                                continue;
-                            }
-
+                            int x = startX + step;
+                            int containerX = rowX + step * stepXx;
+                            int containerZ = rowZ + step * stepXz;
                             BlockState stateSchematic = region.container().get(containerX, containerY, containerZ);
 
-                            if (stateSchematic.isAir() || stateSchematic.getBlock() == Blocks.STRUCTURE_VOID)
+                            // Party: клетка другого участника — не моя часть, в счёт не идёт. Но опора за слоем у неё может быть
+                            // моей (28.12.2026): раньше такую опору не считал никто — я не смотрел чужую клетку, а напарник чужую опору
+                            boolean foreign = false;
+
+                            if (region.owners() != null)
                             {
-                                continue;
+                                long cellIndex = ((long) containerY * sizeZ + containerZ) * sizeX + containerX;
+                                foreign = cellIndex < region.owners().length && region.owners()[(int) cellIndex] != region.member();
+
+                                if (foreign && ! lowOut && ! highOut)
+                                {
+                                    continue;
+                                }
                             }
 
                             if (mirrorMain != Mirror.NONE)
@@ -1220,6 +1386,11 @@ public class LayerCountManager
                                                 }
                                             });
                                 }
+                            }
+
+                            if (foreign)
+                            {
+                                continue;
                             }
 
                             if (hiddenKnown != null || hiddenFound != null)
@@ -1321,7 +1492,9 @@ public class LayerCountManager
                                 }
                                 else
                                 {
-                                    boolean stateDiffers = differs(stateSchematic, stateClient, ignoreState);
+                                    // Ваза с одним и тем же черепком на всех сторонах: поворот не важен
+                                    boolean stateDiffers = differs(ItemData.potFacingOf(stateSchematic, stateClient,
+                                            ItemData.sameSides(ItemData.sherds(dataKey.sample()))), stateClient, ignoreState);
                                     boolean otherBlock = stateDiffers && stateClient.getBlock() != stateSchematic.getBlock();
                                     // Блок тот, а узор (черепки, профиль) — другой: стоит не то, что в схеме.
                                     // У блока другого типа предмет другой заведомо — данные не читаем
@@ -1357,7 +1530,9 @@ public class LayerCountManager
                             }
                             else
                             {
-                                boolean stateDiffers = differs(stateSchematic, stateClient, ignoreState);
+                                // Клетка без данных — ваза здесь обычная, без узора: как её ни поверни, поставлена верно
+                                boolean stateDiffers = differs(ItemData.potFacingOf(stateSchematic, stateClient, true),
+                                        stateClient, ignoreState);
                                 boolean otherBlock = stateDiffers && stateClient.getBlock() != stateSchematic.getBlock();
                                 // Схема просит обычный флаг (горшок, голову), а стоит узорный того же вида: состояние
                                 // то же, предмет — другой. Клетки с данными сверяются выше, обычные — здесь
@@ -1411,10 +1586,22 @@ public class LayerCountManager
                         continue;
                     }
 
+                    // Party: опора нужна клетке напарника. Скрыта ли та клетка, в моём счёте не записано — решаем здесь
+                    if (hide && verified && ! this.partyRegions.isEmpty() && ! this.partyCellMine(chunkSupports.owners()[i])
+                            && neverStands(mc, hideView, chunkSupports.owners()[i], reach))
+                    {
+                        continue;
+                    }
+
                     // В режиме: опору, которой в мире ещё нет и которая сама не встанет, с этого слоя не поставить —
                     // в список она не идёт (блок слоя держится тогда на другой своей опоре). 24.11.2026
                     if (hide && verified && unplaceableSupport(mc, hideView, chunkSupports.wanted()[i],
                             chunkSupports.cells()[i], chunkSupports.owners()[i]))
+                    {
+                        continue;
+                    }
+
+                    if (! this.partyCellMine(chunkSupports.cells()[i]))
                     {
                         continue;
                     }
@@ -1465,11 +1652,98 @@ public class LayerCountManager
             {
                 this.addCached(cached, cachedData, shortfall);
             }
+
+            boolean near = mc.player != null && Math.abs((mc.player.getBlockX() >> 4) - pos.x()) <= 1
+                    && Math.abs((mc.player.getBlockZ() >> 4) - pos.z()) <= 1;
+            long expires = near && ! this.dataTotal.isEmpty() ? standNow + TALLY_NEAR_TTL_MS
+                    : standNow + TALLY_TTL_MS + Math.floorMod(chunkKey * 0x9E3779B97F4A7C15L >>> 20, TALLY_TTL_MS);
+
+            if (hide && verified && this.standKnownAt.containsKey(chunkKey))
+            {
+                expires = Math.min(expires, this.standKnownAt.get(chunkKey) + standTtl(chunkKey));
+            }
+
+            Tally done = new Tally(this, this.hiddenCounting, source, expires);
+            this.restore(whole);
+            this.add(done);
+
+            if (smooth && ! hiddenUnsure && ! forceFull)
+            {
+                this.tallies.put(chunkKey, done);
+            }
+            else
+            {
+                this.tallies.remove(chunkKey);
+            }
         }
 
         if (this.pendingChunks.isEmpty())
         {
             this.publishResults(mc);
+        }
+    }
+
+    /**
+     * Следующий непустой блок ряда схемы, начиная с {@code from}; {@code length} — дальше пусто. Отдельным методом не для
+     * красоты: внутри {@link #processChunks} этот перебор Java компилировала подолгу и бросала, и чанк стоил 7 мс вместо 1.
+     */
+    private static int nextBlock(LitematicaBlockStateContainer container, int from, int length, int rowX, int y, int rowZ,
+            int stepX, int stepZ)
+    {
+        Vec3i size = container.getSize();
+        int sizeX = size.getX();
+        int sizeZ = size.getZ();
+
+        for (int step = from; step < length; ++step)
+        {
+            int x = rowX + step * stepX;
+            int z = rowZ + step * stepZ;
+
+            if (x < 0 || x >= sizeX || z < 0 || z >= sizeZ)
+            {
+                continue;
+            }
+
+            BlockState state = container.get(x, y, z);
+
+            if (! state.isAir() && state.getBlock() != Blocks.STRUCTURE_VOID)
+            {
+                return step;
+            }
+        }
+
+        return length;
+    }
+
+    /** Вернуть общие счётчики прохода, отложенные на время чанка. */
+    private void restore(Tally whole)
+    {
+        this.countsTotal = whole.total;
+        this.countsMissing = whole.missing;
+        this.countsMismatch = whole.mismatch;
+        this.dataTotal = whole.dataTotal;
+        this.dataMissing = whole.dataMissing;
+        this.dataMismatch = whole.dataMismatch;
+        this.hiddenCounting = whole.hidden;
+    }
+
+    private void add(Tally chunk)
+    {
+        pour(this.countsTotal, chunk.total);
+        pour(this.countsMissing, chunk.missing);
+        pour(this.countsMismatch, chunk.mismatch);
+        pour(this.dataTotal, chunk.dataTotal);
+        pour(this.dataMissing, chunk.dataMissing);
+        pour(this.dataMismatch, chunk.dataMismatch);
+        this.hiddenCounting += chunk.hidden;
+    }
+
+    private static <K> void pour(Object2IntOpenHashMap<K> into, Object2IntOpenHashMap<K> part)
+    {
+        for (var it = part.object2IntEntrySet().fastIterator(); it.hasNext(); )
+        {
+            var entry = it.next();
+            into.addTo(entry.getKey(), entry.getIntValue());
         }
     }
 
@@ -1575,13 +1849,8 @@ public class LayerCountManager
         // Party: список HUD — долей участника (чужие предметы уходят). Таблице «Материалы» долю ставит сама вкладка
         if (this.target.hud())
         {
-            Parties.HudShare share = Parties.hud();
-            this.partyShare = share;
-
-            if (share.applied() != null)
-            {
-                list = share.applied().entries(list);
-            }
+            // Числа уже доля: в счёт шли только клетки участника (PartyCells), делить ещё раз нечего
+            this.partyShare = Parties.hud();
         }
 
         // Таблице нужны и готовые строки («Всё» — вся постройка); прятать готовое — дело только HUD
@@ -1619,9 +1888,10 @@ public class LayerCountManager
     }
 
     /**
-     * Сущности схемы этого чанка: итог — всегда, «не хватает» и «не то» — только когда чанк
-     * клиента загружен. Сверка идёт с голограммой из мира схемы (там у сущности точные поворот,
-     * цвет и содержимое); без голограммы — только «есть ли рядом сущность того же типа».
+     * Сущности схемы этого чанка: итог — всегда; «не хватает» и «не то» — сверкой с миром, когда чанк клиента
+     * загружен, иначе по последней сверке вблизи ({@link EntityMemory}), а без неё — «не хватает» (как блоки
+     * чанка без кэша проверки). Сверка идёт с голограммой из мира схемы (там у сущности точные поворот, цвет и
+     * содержимое); без голограммы — только «есть ли рядом сущность того же типа».
      */
     private void countEntities(Minecraft mc, List<SchematicEntities.Wanted> wanted, @Nullable WorldSchematic schematicWorld,
                                boolean verified, Shortfall shortfall)
@@ -1638,14 +1908,16 @@ public class LayerCountManager
                 this.entityTotal.addTo(new DataItems.Key(item), 1);
             }
 
-            if (! verified || mc.level == null)
+            if (mc.level == null)
             {
                 continue;
             }
 
-            // Чанк загружен, но сущность дальше радиуса сущностей сервера — у клиента её нет в любом случае:
-            // берётся последняя сверка вблизи, без неё — как в незагруженном чанке
-            List<SchematicEntities.Status> statuses = SchematicEntities.verdict(mc, schematicWorld, entity);
+            // Чанк загружен — сверка с миром (дальше радиуса сущностей сервера — последняя сверка вблизи). Чанка у
+            // клиента нет (не загружен, снимок Bobby) — только последняя сверка вблизи, как кэш проверки у блоков.
+            // Сверки не было ни разу — «не хватает», как блоки чанка без кэша
+            List<SchematicEntities.Status> statuses = verified ? SchematicEntities.verdict(mc, schematicWorld, entity)
+                    : SchematicEntities.counted(mc, entity);
 
             if (statuses == null)
             {
@@ -1692,6 +1964,14 @@ public class LayerCountManager
 
         BlockPos ownerPos = BlockPos.of(owner);
         return ! GhostSupport.standsAlone(wanted, GhostSupport.with(mc.level, ownerPos, schematic.getBlockState(ownerPos)), pos);
+    }
+
+    /** Блок схемы в клетке без опоры и в этой работе её не получит — та же проверка, что у скрытых клеток своего счёта. */
+    private static boolean neverStands(Minecraft mc, SchematicBlocks schematic, long cell, GhostSupport.Reach reach)
+    {
+        BlockPos pos = BlockPos.of(cell);
+        return GhostSupport.stand(schematic.getBlockState(pos), mc.level.getBlockState(pos), pos, mc.level, schematic, reach)
+                == GhostSupport.Stand.NEVER && ! nearUnloaded(mc, pos.getX(), pos.getZ());
     }
 
     private void countSupport(Minecraft mc, BlockState wanted, long cell, boolean verified,
@@ -1914,9 +2194,9 @@ public class LayerCountManager
     }
 
     /**
-     * Клетка «пуста» для подсчёта: воздух, жидкость или выпавший слой снега. Ламинария и водоросли ставятся в
-     * воду — вода в их клетке значит «не поставлено», а не «стоит не то» (с «Нехватка —
-     * только пустые» они иначе вовсе выпадали из нехватки).
+     * Клетка «пуста» для подсчёта: воздух, жидкость, выпавший слой снега или трава и прочее, во что блок ставится
+     * прямо. Ламинария и водоросли ставятся в воду — вода в их клетке значит «не поставлено», а не «стоит не то»
+     * (с «Нехватка — только пустые» они иначе вовсе выпадали из нехватки).
      */
     private static boolean emptyCell(BlockState schematic, BlockState client)
     {
@@ -1929,7 +2209,9 @@ public class LayerCountManager
         // «Ведро воды» у фонтанов и прудов не уменьшалась никогда). Течение на месте источника — по-прежнему пусто
         if (client.getBlock() instanceof LiquidBlock)
         {
-            return ! (schematic.getBlock() == client.getBlock() && client.getValue(LiquidBlock.LEVEL) == 0);
+            // Растёкшаяся ровно как в схеме — тоже построено: ставить в такую клетку нечего
+            return client != schematic
+                    && ! (schematic.getBlock() == client.getBlock() && client.getValue(LiquidBlock.LEVEL) == 0);
         }
 
         // Снег, выпавший сверху, на месте блока схемы — клетка не построена, а не «стоит не то»: иначе с
@@ -1939,7 +2221,10 @@ public class LayerCountManager
             return true;
         }
 
-        return false;
+        // Трава, папоротник, огонь: блок ставится прямо в них, расчищать нечего — это тоже «не поставлено».
+        // Воду из схемы в водоросли не налить так, чтобы что-то изменилось, — там сверка как обычно
+        return client.canBeReplaced() && client.getBlock() != schematic.getBlock()
+                && ! (schematic.getBlock() instanceof LiquidBlock);
     }
 
     /**
@@ -2016,29 +2301,123 @@ public class LayerCountManager
      */
     public void onWorldBlockChanged(BlockPos pos)
     {
-        if (this.standKnown.isEmpty())
+        if (this.standKnown.isEmpty() && this.tallies.isEmpty())
         {
             return;
         }
 
         int chunkX = pos.getX() >> 4;
         int chunkZ = pos.getZ() >> 4;
+        int inX = pos.getX() & 15;
+        int inZ = pos.getZ() & 15;
+        long now = Util.getMillis();
 
         for (int dx = -1; dx <= 1; ++dx)
         {
             for (int dz = -1; dz <= 1; ++dz)
             {
                 long key = chunkKey(chunkX + dx, chunkZ + dz);
-                this.standKnown.remove(key);
-                this.standKnownAt.remove(key);
+
+                // Свой чанк и сосед, до которого блок достаёт, — сразу. Дальше опора доходит только цепочкой (опора
+                // опоры): остальные соседи решатся заново через NEIGHBOUR_MS, а не на каждый поставленный блок
+                if (reaches(dx, inX) && reaches(dz, inZ))
+                {
+                    this.standKnown.remove(key);
+                    this.standKnownAt.remove(key);
+                    this.tallies.remove(key);
+                    continue;
+                }
+
+                if (this.standKnownAt.containsKey(key))
+                {
+                    this.standKnownAt.put(key, Math.min(this.standKnownAt.get(key), now - standTtl(key) + NEIGHBOUR_MS));
+                }
+
+                Tally tally = this.tallies.get(key);
+
+                if (tally != null && this.hideMode)
+                {
+                    tally.expires = Math.min(tally.expires, now + NEIGHBOUR_MS);
+                }
             }
         }
     }
 
+    private static boolean reaches(int side, int in)
+    {
+        return side == 0 || (side < 0 ? in < UNLOADED_MARGIN : in > 15 - UNLOADED_MARGIN);
+    }
+
+    /** Поменялись блоки (установка, ломка, клик): счёт обновится сам, но не чаще раза в {@link #BLOCKS_GAP_TICKS} тиков. */
+    public void blocksChanged()
+    {
+        this.blocksDirty = true;
+    }
+
     /** {@code blockEntities} — данные блоков региона из файла схемы, по координатам контейнера. */
+    /**
+     * {@code owners}/{@code member} — Party: участник каждой клетки контейнера и чьи клетки считать
+     * ({@link PartyCells}); {@code null} — считать все.
+     */
     private record RegionRef(SchematicPlacement placement, SubRegionPlacement subRegion, LitematicaSchematic schematic,
                              String regionName, LitematicaBlockStateContainer container,
-                             @Nullable Map<BlockPos, CompoundData> blockEntities) {}
+                             @Nullable Map<BlockPos, CompoundData> blockEntities, byte @Nullable [] owners, int member) {}
+
+    private record PartyRegion(RegionRef region, List<Box> boxes, PartyCells.Mine mine) {}
+
+    /** Регион схемы с Party, в чью рамку попадает клетка мира; {@code null} — такой нет. */
+    private @Nullable PartyRegion partyRegionAt(BlockPos pos)
+    {
+        for (PartyRegion party : this.partyRegions)
+        {
+            for (Box box : party.boxes())
+            {
+                BlockPos a = box.getPos1();
+                BlockPos b = box.getPos2();
+
+                if (a != null && b != null
+                        && pos.getX() >= Math.min(a.getX(), b.getX()) && pos.getX() <= Math.max(a.getX(), b.getX())
+                        && pos.getY() >= Math.min(a.getY(), b.getY()) && pos.getY() <= Math.max(a.getY(), b.getY())
+                        && pos.getZ() >= Math.min(a.getZ(), b.getZ()) && pos.getZ() <= Math.max(a.getZ(), b.getZ()))
+                {
+                    return party;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /** Клетка мира (опора вне слоя) — моя по Party или вне схем с Party. */
+    private boolean partyCellMine(long cell)
+    {
+        if (this.partyRegions.isEmpty())
+        {
+            return true;
+        }
+
+        BlockPos pos = BlockPos.of(cell);
+        PartyRegion party = this.partyRegionAt(pos);
+        RegionRef region = party == null ? null : party.region();
+
+        if (region == null || region.owners() == null)
+        {
+            return true;
+        }
+
+        BlockPos at = SchematicUtils.getSchematicContainerPositionFromWorldPosition(pos, region.schematic(),
+                region.regionName(), region.placement(), region.subRegion(), region.container());
+        Vec3i size = region.container().getSize();
+
+        if (at == null || at.getX() < 0 || at.getY() < 0 || at.getZ() < 0 || at.getX() >= size.getX()
+                || at.getY() >= size.getY() || at.getZ() >= size.getZ())
+        {
+            return true;
+        }
+
+        long index = ((long) at.getY() * size.getZ() + at.getZ()) * size.getX() + at.getX();
+        return index >= region.owners().length || region.owners()[(int) index] == region.member();
+    }
 
     private record ChunkBox(IntBoundingBox box, RegionRef region) {}
 

@@ -1,6 +1,7 @@
 package com.aell.layerlist.easyplace;
 
 import com.aell.layerlist.config.LayerListConfigs;
+import com.aell.layerlist.shaded.ui.SharedOptions;
 import fi.dy.masa.litematica.config.Configs;
 import fi.dy.masa.litematica.world.SchematicWorldHandler;
 import fi.dy.masa.litematica.world.WorldSchematic;
@@ -26,7 +27,7 @@ import org.jetbrains.annotations.Nullable;
  * считается и блок, отличный от схемы лишь тем, что установкой не задаётся: ступень-близнец
  * ({@link Stairs#sameShape}), соединения забора, {@code distance} листвы и т. п.
  *
- * <p>Собственные раскопки почвы ({@link SoilDig}) под защиту не попадают: они ломают блок,
+ * <p>Собственные раскопки мода ({@link OwnDig}: почва, лёд под воду) под защиту не попадают: они ломают блок,
  * который схеме как раз не нужен.
  */
 @Environment(EnvType.CLIENT)
@@ -38,12 +39,55 @@ public final class DigGuard
 
     private DigGuard() {}
 
+    /**
+     * Общие опции Easy Place (в том числе при отдельном Easy Place Fix+): без него это те же свои объекты,
+     * с ним — его, как их и показывает экран настроек.
+     */
+    private static final SharedOptions SHARED = SharedOptions.of("com.aell.easyplacefixplus.compat.EasyPlaceBridge");
+
+    /**
+     * «Не копать лишнего» сейчас работает: защита включена, Easy Place включён, и (если так задано) включён режим
+     * Easy Place Litematica. Читает общие опции, поэтому верно и когда Easy Place ведёт отдельный мод, у которого
+     * {@link #blocks} здесь молчит. Клиентский поток.
+     */
+    public static boolean active()
+    {
+        return SHARED.bool(LayerListConfigs.EP_DIG_GUARD).getBooleanValue()
+                && SHARED.bool(LayerListConfigs.EP_ENABLED).getBooleanValue()
+                && (! SHARED.bool(LayerListConfigs.EP_DIG_GUARD_EP_ONLY).getBooleanValue() || easyPlaceOn());
+    }
+
+    /** «Правильно стоящие» включено (общая опция): только тогда {@link #keepsCorrect} что-то бережёт. */
+    public static boolean guardsCorrect()
+    {
+        return SHARED.bool(LayerListConfigs.EP_DIG_GUARD_CORRECT).getBooleanValue();
+    }
+
+    /**
+     * Эту клетку «Не копать лишнего» не даст сломать (при включённом {@link #guardsCorrect}), потому что блок в ней уже как в схеме (с точностью до того,
+     * что установкой не задаётся). Шалкер и клетки вне схемы сюда не входят. Нужно подсветке «только лишнее»:
+     * клетки, где копать нельзя, ей отмечать незачем.
+     */
+    public static boolean keepsCorrect(BlockState schematic, BlockState world, BlockPos pos, WorldSchematic schematicWorld)
+    {
+        if (world.getBlock() instanceof ShulkerBoxBlock)
+        {
+            return false;
+        }
+
+        BlockState wanted = ItemData.potFacingOf(schematic, world,
+                ItemData.potAnyFacing(schematicWorld, pos, schematic) && ItemData.potSameSides(schematicWorld,
+                        Minecraft.getInstance().level, pos));
+
+        return ! wanted.isAir() && matches(wanted, world);
+    }
+
     /** Удар по этой клетке надо отменить. */
     public static boolean blocks(BlockPos pos)
     {
         if (! LayerListConfigs.EP_DIG_GUARD.getBooleanValue() || ! EasyPlaceModule.isActive()
                 || (LayerListConfigs.EP_DIG_GUARD_EP_ONLY.getBooleanValue() && ! easyPlaceOn())
-                || SoilDig.digging(pos))
+                || OwnDig.at(pos))
         {
             return false;
         }
@@ -84,7 +128,10 @@ public final class DigGuard
             return false;
         }
 
-        BlockState wanted = schematic.getBlockState(pos);
+        // Ваза без узора, повёрнутая не как в схеме, — тоже «как в схеме»; с чужим узором — нет
+        BlockState wanted = ItemData.potFacingOf(schematic.getBlockState(pos), level.getBlockState(pos),
+                ItemData.potAnyFacing(schematic, pos, schematic.getBlockState(pos))
+                        && ItemData.potSameSides(schematic, level, pos));
 
         if (! wanted.isAir() && matches(wanted, level.getBlockState(pos)))
         {

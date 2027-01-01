@@ -9,6 +9,7 @@ import net.fabricmc.api.Environment;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.util.Util;
 
 /** Мелочи набора: шрифт, перенос строк, кнопки мыши SDL, группы разрядов. */
 @Environment(EnvType.CLIENT)
@@ -30,6 +31,29 @@ public final class Kit
     public static boolean right(MouseButtonEvent click)
     {
         return click.button() == InputConstants.MOUSE_BUTTON_RIGHT;
+    }
+
+    /** Как у игры (MouseHandler): второй щелчок не позже этого — двойной. */
+    private static final long DOUBLE_CLICK_MS = 250L;
+    private static java.lang.ref.WeakReference<Object> clickedWhere = new java.lang.ref.WeakReference<>(null);
+    private static int clickedButton;
+    private static long clickedAt;
+
+    /**
+     * Второй щелчок той же кнопкой туда же ({@code where} — строка, поле). Признак {@code doubleClick} самой игры на
+     * экранах malilib всегда ложный: на принятый щелчок malilib отвечает ей «не мой», и игра его не запоминает
+     * (24.12.2026). Звать на каждый щелчок ровно один раз.
+     */
+    public static boolean again(Object where, MouseButtonEvent click)
+    {
+        long now = Util.getMillis();
+        boolean twice = where.equals(clickedWhere.get()) && click.button() == clickedButton && now - clickedAt < DOUBLE_CLICK_MS;
+        // Третий щелчок подряд — снова первый
+        clickedWhere = new java.lang.ref.WeakReference<>(twice ? null : where);
+        clickedButton = click.button();
+        clickedAt = now;
+
+        return twice;
     }
 
     /** Левый клик внутри прямоугольника. */

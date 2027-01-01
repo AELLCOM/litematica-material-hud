@@ -18,6 +18,9 @@ import org.jetbrains.annotations.Nullable;
 @Environment(EnvType.CLIENT)
 public final class StateFixer
 {
+    /** Доводки, где предмет сам превращает блок: обтёсывание, скобление меди, грядка, тропинка. */
+    private static final java.util.Set<String> TRANSFORMS = java.util.Set.of("strip", "copper_scrape", "till", "flatten");
+
     private StateFixer() {}
 
     public static boolean run(Minecraft mc, LocalPlayer player, BlockPos pos, BlockState schematic,
@@ -27,6 +30,16 @@ public final class StateFixer
 
         if (fix == null)
         {
+            return false;
+        }
+
+        // Калитка открывается от игрока и при этом разворачивается: с этой стороны и без поворота головы она встала бы
+        // задом наперёд, а вернуть её кликом уже нельзя
+        if (fix.id().equals("open") && fix.yawFacing() != null && ! Pacing.mayTurn()
+                && player.getDirection() == fix.yawFacing().getOpposite())
+        {
+            AutoPlaceState.countSkip(pos, "калитка открылась бы в другую сторону");
+
             return false;
         }
 
@@ -53,7 +66,17 @@ public final class StateFixer
             return false;
         }
 
-        return click(mc, player, pos, world, fix, preferredFace, hand, fix.sneak());
+        return click(mc, player, pos, world, fix, preferredFace, hand, fix.sneak() || shieldInTheWay(player, hand, fix));
+    }
+
+    /**
+     * Щит в другой руке: игра решает, что игрок прикрывается, и топор, мотыга, лопата не делают ничего — пока он не
+     * присел. Тушить костёр это не мешает: там клик забирает сам костёр.
+     */
+    private static boolean shieldInTheWay(LocalPlayer player, InteractionHand hand, StateFix.Fix fix)
+    {
+        return hand == InteractionHand.MAIN_HAND && TRANSFORMS.contains(fix.id())
+                && player.getOffhandItem().has(net.minecraft.core.component.DataComponents.BLOCKS_ATTACKS);
     }
 
     private static boolean withBlockAction(Minecraft mc, LocalPlayer player, BlockPos pos, BlockState world,
@@ -95,9 +118,17 @@ public final class StateFixer
             return false;
         }
 
+        // Пустое ведро сервер ведёт своим лучом и берёт первый источник на пути: под водой это клетка у глаз, а не наша
+        if (fix.id().equals("drain") && ! WaterPlace.hits(mc.level, player, player.getYRot(), player.getXRot(), pos))
+        {
+            EpDebug.say("починка '" + fix.id() + "' " + EpDebug.at(pos) + ": перед блоком вода, ведро набрало бы её");
+
+            return false;
+        }
+
         AutoPlaceState.markClicked(pos, world);
 
-        return LookSpoof.announced(player,
+        return PoseAhead.applied(player,
                 new LookSpoof.Pose(player.getYRot(), player.getXRot(), false),
                 () -> AutoPlaceState.ownClick(() -> mc.gameMode.useItem(player, hand).consumesAction()));
     }
@@ -150,7 +181,7 @@ public final class StateFixer
         EpDebug.say("починка '" + fix.id() + "' " + EpDebug.at(pos) + ": клик гранью " + face
                 + (aimed != null ? " (по форме)" : " (расчётная точка)"));
 
-        return LookSpoof.announced(player, new LookSpoof.Pose(yaw, player.getXRot(), sneak),
+        return PoseAhead.applied(player, new LookSpoof.Pose(yaw, player.getXRot(), sneak),
                 () -> AutoPlaceState.ownClick(() -> {
                     var result = mc.gameMode.useItemOn(player, hand, hit);
                     EpDebug.say("починка '" + fix.id() + "' → " + result);

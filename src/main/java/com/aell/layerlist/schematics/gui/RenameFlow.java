@@ -27,7 +27,8 @@ import org.slf4j.LoggerFactory;
  * Windows не примет, или занятое — окно не закрывается, причина тостом. Вместе с файлом на новое имя переходит
  * всё, что мод и Litematica помнят по пути: размещения и загруженная схема ({@link PlacementOps#repoint}), замены
  * и отключения «Материалов», сетка зон Zone Focus, миниатюра. Имя схемы внутри файла и имена размещений не
- * меняются. После — тост с «Отменить»: файл и всё перечисленное возвращаются к старому имени.
+ * меняются. Размещения других измерений, миров и серверов лежат в файлах Litematica, их не переписываем — окно
+ * об этом предупреждает. После — тост с «Отменить»: файл и всё перечисленное возвращаются к старому имени.
  */
 @Environment(EnvType.CLIENT)
 final class RenameFlow
@@ -62,6 +63,9 @@ final class RenameFlow
         {
             modal.text(Tr.f("rename.placed", placed));
         }
+
+        // Litematica хранит размещения отдельно по измерениям, мирам и серверам — переводим только здешние
+        modal.text(Tr.t("rename.elsewhere"));
 
         Button ok = new Button(Tr.t("rename.ok"), Button.Style.PRIMARY, apply).accent(Theme.GREEN);
         modal.row(name, Ui.CTRL_H)

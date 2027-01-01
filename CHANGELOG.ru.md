@@ -1,5 +1,425 @@
 # Changelog
 
+## 1.0.53+26.3 — 28.12.2026: стройка по большой схеме без замираний
+
+**RU**
+
+**Игра больше не замирает на мгновение, когда строите по большой схеме.** Если казалось, что раз в пару секунд запаздывает мышь, — это было оно.
+
+- fix — с диапазоном слоёв и включённой «Опорой с соседнего слоя» мод после поставленных блоков перебирал все видимые слои за один кадр. На пробной схеме со 118 видимыми слоями игра замирала до 71 мс примерно раз в две секунды, теперь на это уходит 1–2 мс. Голограммы те же.
+- fix — список материалов пересчитывал всю схему заново после любого изменившегося блока в загруженном мире, даже далеко от стройки. Теперь пересчитываются только чанки, где что-то поменялось.
+- fix — в Party с «Скрывать блоки без опоры» опора из соседнего слоя могла не попасть в список ни к кому: закреплена она была за одним участником, а нужна блоку другого. Теперь она в списке у того, за кем закреплена. Party лучше обновиться всем вместе.
+
+На очень больших схемах после смены слоя опоры с соседнего слоя появляются не разом, а от ближних к дальним.
+
+**EN**
+
+**The game no longer freezes for a moment while you build from a big schematic.** If it felt like your mouse lagged every couple of seconds while building, this was it.
+
+- fix — with a layer range and "Support from the next layer" on, the mod went through every visible layer in a single frame after you placed blocks. On a test schematic with 118 visible layers the game froze for up to 71 ms about every two seconds; now this takes 1–2 ms. The holograms are the same.
+- fix — the material list counted the whole schematic from scratch after any block change in the loaded world, even far from the build. Now only the chunks where something changed are recounted.
+- fix — in a Party with "Hide blocks without support" on, a support block from the next layer could be missing from everyone's list: it belonged to one member but was needed by another member's block. It is now in the list of the member it belongs to. All Party members should update together.
+
+On very large schematics, supports from the next layer appear nearest first after you switch layers, not all at once.
+
+## 1.0.52+26.3 — 25.12.2026: проверка всего кода
+
+**RU**
+
+**«Лёд вместо воды» — новая опция Easy Place** (вкладка Easy Place, раздел «Состояние через взаимодействие», под «Заливать водой», строка обведена пунктиром; по умолчанию выключена). Там, где схема ждёт воду или блок в воде, мод сам ставит из инвентаря обычный лёд, ломает его — и на его месте появляется вода, — а потом ставит в эту воду нужный блок. Вёдра не нужны. Работает в выживании; чистую воду, пузырьковые столбы и ламинарию мод тоже наливает, но только когда стенки и дно вокруг уже стоят, чтобы вода не растеклась. Ломает он инструментом из хотбара без «Шёлкового касания» (с ним лёд просто выпал бы предметом). Под клеткой должен быть блок или вода: иначе лёд воды не оставит, и мод подождёт или, если есть ведро, сделает по-старому. В Незере и в творческом режиме опция не действует.
+
+**«Собирать голограммы в фоне» — новая опция для больших схем** (вкладка Ghost Alpha, раздел «Большие схемы»; пока по умолчанию выключена). Litematica собирает голограммы на том же потоке, что рисует кадр: загрузили большую схему, сменили слой, поставили блок — и игра замирает, пока переберутся все клетки. С опцией сборка идёт на свободных ядрах процессора, а кадр не ждёт. Картинка та же: ничего не урезается, пока новая голограмма чанка не готова, видна прежняя.
+
+**«Быстрый кадр на больших схемах» — новая опция** (там же; включена). Litematica каждый кадр рисует и те столбцы схемы, которых нет на экране, вместе с их сундуками и табличками, а подсветку — отдельным заходом на каждый столбец. Мод пропускает лишнее и рисует подсветку одним заходом. Картинка та же.
+
+- fix — тысячи сундуков, табличек и флагов в схеме больше не тормозят каждый кадр: в свежих сборках Litematica весь их список копировался заново на каждый добавленный блок.
+- fix — стена из сотен рамок или стоек в схеме больше не перебирается целиком для каждого чанка в каждом кадре.
+
+**Easy Place** (то же, что в Easy Place Fix+)
+
+- fix — с включённым режимом Easy Place обычная правая кнопка вдали от схемы не ставила блоки, не открывала двери и не давала съесть морковь: мод принимал такие клики за свои и гасил их. Теперь чужие клики он не трогает.
+- fix — секунду после стройки щелчок по двери, рычагу или повторителю с блоком в руке ставил блок, а не переключал их.
+- fix — крюки растяжки, свисающие ниже стены лианы, большая росянка на стебле и прикреплённые стебли тыквы и арбуза из схемы не ставились вовсе.
+- fix — ламинария, лозы и светящиеся ягоды в несколько блоков: глядя на верхушку ламинарии сверху или на кончик лозы снизу, Easy Place не ставил ничего. Теперь он начинает с того конца, где есть на чём держаться.
+- fix — ступень, печь, сундук или повторитель, поставленные сразу после поршня, наблюдателя или раздатчика, вставали повёрнутыми, как тот поршень; и наоборот. То же с «Позой на тик вперёд».
+- fix — с протоколом Easy Place «None» верхняя плита над полом вставала нижней, а нижняя под потолком — верхней.
+- fix — с «Не ставить блоки в воздух» леса не строились выше первого блока и мостиком в сторону.
+- fix — с «Не поворачивать игрока» лианы, светящийся лишайник и скалковые жилы садились не на ту грань, а калитка открывалась задом наперёд. Теперь мод такое пропускает.
+- fix — «Бросать клетку после отказов сервера» не действовало на обычные блоки (камень, доски, бетон) и на доводку: мод писал «пропускаю» и продолжал кликать.
+- fix — доводка (зажечь, открыть, обтесать, залить) под водой не срабатывала ни на чём.
+- fix — со щитом во второй руке не обтёсывались брёвна, не скоблилась медь, не вспахивались грядки и не делались тропинки.
+- fix — творческий режим: предмет, взятый модом из рюкзака, видели только вы, а сервер ставил то, что лежало в ячейке раньше. И наоборот: инструмент «из ничего» и вещи для полок затирали предметы в вашем хотбаре. Теперь мод берёт пустую ячейку или сначала убирает вещь в рюкзак.
+- fix — Easy Place мог поставить в постройку ваш шалкер с вещами вместо пустого.
+- fix — «Заменять почву» вместе с «Ставить землю вместо дёрна» по кругу выкапывали и клали землю; а если нужного блока почвы нет, оставалась яма.
+- fix — «Брать инструмент для копания» не учитывал «Эффективность» и менял зачарованную кирку на простую; сразу после установки мог оставить в руке пустую ячейку; первый удар новым инструментом сервер считал ударом старого, и листва возвращалась.
+- fix — зажигая огонь по схеме, мод мог щёлкнуть огнивом по динамиту.
+- fix — в рамку вставлялась любая карта, зелье или зачарованная книга, а не та, что в схеме. При большой задержке предмет в рамке крутился без остановки.
+- fix — осушая блок под водой, мод черпал воду рядом и тратил все вёдра; заливая двойную плиту или блок в Незере — впустую выливал.
+- fix — пустую сторону таблички, стоящей на месте таблички из схемы, нельзя было подписать руками.
+- fix — стойка для брони, которая в схеме висит в воздухе, заставляла мод сыпать стойки на пол одну за другой. Теперь он говорит, что предметом такую не поставить.
+- fix — если для запитанной полки не хватало одной вещи, мод всё равно разбирал ваш хотбар.
+- fix — «Защита от установки мимо схемы» пропускала снег, поставленный руками сбоку.
+- fix — подушка на кнопке, нажимной плите или ковре: если блока под ней ещё нет, мод сначала ставит его.
+- fix — «Скрывать блоки без опоры» не прятала грибы и посевы без грядки и подвесные таблички без стены; «Опора с соседнего слоя» предлагала песок, который тут же падал.
+- fix — с «Считать сервер ванильным» клики по лепесткам, опавшим листьям и лианам всё равно уходили с точкой вне блока, по которой Easy Place узнают античиты.
+- fix — после выхода из мира мод держал его в памяти.
+- «Поза на тик вперёд» теперь есть в настройках (раздел «Сервер и античит»): раньше её можно было включить только в файле.
+
+**Счёт, проверка и HUD**
+
+- fix — закреплённый список больше не пропадает при переходе в другое измерение, если в этот момент шёл пересчёт.
+- fix — две стойки или вагонетки, стоящие в схеме вплотную, больше не засчитываются обе после установки одной.
+- fix — растёкшаяся вода и лава, совпадающие со схемой, больше не числятся непоставленными, и фонтан доходит до 100%.
+- fix — блок, на месте которого растёт трава или папоротник, снова входит в «не хватает».
+- fix — повреждённый файл кэша проверки больше не останавливает его сохранение навсегда.
+- fix — проверка блоков при листании слоёв больше не слепнет после нескольких больших слоёв, а на огромных схемах доходит и до дальних.
+- fix — когда ошибок больше «Предела рамок», рамки получают ближайшие к вам клетки, а не случайные.
+- fix — итог проверки предупреждает, если часть области не загружена и не проверена.
+- fix — буква U в поиске книги рецептов и творческого инвентаря больше не включает поиск по сундукам.
+- fix — на экране «Расположение HUD» панель больше не уезжает за край после уменьшения окна или увеличения масштаба.
+- fix — после выхода с сервера мод больше не держит в памяти весь старый мир.
+- fix — «Сбросить всё» сбрасывает и общие с Easy Place Fix+ настройки, и прозрачность голограмм; клавиши, назначенные до установки второго мода, не теряются.
+
+**Экран «Схемы»**
+
+- fix — двойной щелчок наконец работает: по файлу ставит схему, по размещению открывает «Двигать», по заголовку группы сворачивает её, по полю ввода выделяет весь текст.
+- fix — пока открыта вкладка «Материалы» с размещённой схемой, пересчёт по миру идёт раз в тик, а не каждый кадр: на большой схеме экран больше не тормозит.
+- fix — вся постройка выше «Считать до Y» — таблица «Материалы» пуста и говорит почему, а не показывает всю схему как непостроенную.
+- fix — пока грузится новая схема, кнопка «Party» больше не открывает Party предыдущей.
+- fix — схема размещена дважды на разной высоте: «Отключить на текущем слое» отключает слой той копии, что выбрана, а не первой попавшейся.
+- fix — включённый фильтр «Изменённые» больше не прячется в тесном окне: его всегда можно выключить.
+- fix — в полях «Разбить на зоны» цифры, Enter и Delete больше не уходят списку файлов слева (Enter ставил схему в мир, Delete предлагал удалить файл).
+- fix — при раскрытом выпадающем списке в окне настроек Enter больше не ставит схему под окном, а колесо не листает список под ним.
+- fix — в списке схем сервера (Syncmatica) выбор строки больше не слетает после «Скачать», «Загрузить» и «Выгрузить».
+- fix — эмодзи в поле имени стирается целиком; раньше половинка роняла игру на Linux и macOS при переименовании файла.
+- fix — подсказка строки, спрятанной под шапкой таблицы, больше не всплывает, а бегунок прокрутки не отстаёт от курсора.
+
+**Сундуки и перенос**
+
+- fix — сломанные и унесённые сундуки и шалкеры перестают числиться на складе, как только вы оказываетесь рядом с их местом.
+- fix — после просмотра рецепта поверх сундука взятое и положенное снова записывается на склад.
+- fix — два одиночных мира с одинаковым названием больше не делят один склад.
+- fix — «Найти в сундуках» при включённой подсветке всех сундуков больше не сообщает о находках, которых нет, а «Снять поиск» выключает и эту подсветку.
+- fix — полка больше не отмечается как сундук, а выбранный сундук, ставший двойным, не выпадает из счёта.
+- fix — кнопка переноса у печи больше не оставляет камень на курсоре и не кладёт лишнее обратно на переплавку: готовое забирается стопкой целиком.
+- fix — кнопка переноса у ткацкого станка больше не крафтит всю стопку флагов, а невидимая карточка флага в узком окне не перехватывает щелчки.
+
+**Party и голограммы**
+
+- fix — в Party затопленные блоки, цветы в горшках и котлы делятся одинаково у всех участников, и ничьих клеток не остаётся (обновиться стоит всем участникам).
+- fix — в Party больше не видны верхние половины чужих дверей и растений и изголовья чужих кроватей, и проверка не отмечает их пропущенными.
+- fix — после перезахода Party помнит уже проверенные дальние чанки, а после «Перезагрузить» у схемы делёж по клеткам продолжает работать.
+- fix — новое название Party можно принять из повторного приглашения; Party без участников больше нельзя отправить нерабочим приглашением.
+- fix — с двумя схемами в разных Party HUD больше не пишет «список общий», когда показывает только доли.
+- fix — в режиме «Только блоки из инвентаря» с включённой проверкой больше не остаются голограммы блоков, которых у вас нет.
+- fix — «Внутренние грани», включённые этим режимом, выключаются вместе с ним и после перезапуска игры.
+- fix — рамки опор больше не висят в мире, когда голограммы Litematica выключены, и не появляются на клетке напарника; «Опора с соседнего слоя» меньше нагружает игру.
+- fix — голограмма зачарованной брони с отделкой и щита с узором больше не заливается фиолетовым блеском.
+- fix — с выключенными контурами оверлея у редстоуна, рельсов и нити больше не пропадает подсветка ошибок.
+- fix — кнопка настройки подобласти в редакторе Litematica снова открывает редактор подобласти, а не вкладку мода.
+
+**«Двигать» и 3D-превью**
+
+- fix — после сдвига схемы инструментом Litematica поворот и отражение больше не возвращают её на старое место, а сам сдвиг можно отменить.
+- fix — в «Смотреть на мир» сдвиг колесом и кнопками «+/−» больше не откатывается, если поле координаты было выделено; высота не возвращается после «Готово» и Enter.
+- fix — «Отменить» после удаления схемы вместе с размещениями возвращает и их группы, а вставка положения Ctrl+V отменяется одним нажатием.
+- fix — превью больше не показывает построенное за дальностью прорисовки как непостроенное и не занижает процент готовности.
+- fix — готовность верно считается, если отдельный регион в размещении сдвинут, повёрнут или выключен; непоставленные сундуки, шалкеры, флаги и головы не выглядят построенными.
+- fix — при включённом «Срезе» щелчок в превью выбирает видимый блок, а не скрытый над срезом.
+- fix — за стеклом в превью снова видны другие стёкла, вода, сундуки, шалкеры и флаги с любого ракурса.
+- fix — на широких экранах вид Voxy во вкладке «Выделение» больше не растянут, а подпись про упрощённый вид соответствует выбранному качеству.
+
+**Выделение и файлы схем**
+
+- fix — после сохранения схемы под тем же именем «Разместить», «Материалы» и выгрузка берут новую постройку, а не старую.
+- fix — «Анализ области» предупреждает, что часть выделения не прогружена и её блоки не посчитаны; 3D-модель участка дорисовывается, когда чанки прогружаются.
+- fix — поиск по схемам находит файлы, когда папка схем — ссылка на другую папку.
+- fix — при перелистывании больших схем превью выбранной больше не ждёт разбора всех пройденных.
+- fix — 2D-карта выделения берёт новые цвета после смены ресурспака, а миниатюра файла .schematic появляется сразу после открытия схемы.
+- fix — окно переименования предупреждает, что размещения в других измерениях, мирах и на серверах останутся на старом имени и не загрузятся; переименованное размещение сразу видно с новым именем.
+- fix — при сохранении с заменой внутри схемы остаётся название так, как вы его ввели.
+
+**Материалы, замены и выгрузка**
+
+- fix — «Считать до Y» верно считает материалы неразмещённой схемы, даже если область выделяли сверху вниз.
+- fix — отключение заменённого блока больше не стирает замену: «Включить» возвращает выбранный вами блок.
+- fix — после замены факелов, табличек, флагов и голов строка показывает одно название и один пункт «Вернуть» — он возвращает и напольные, и настенные.
+- fix — меню и окно замены честно предупреждают, что замена и отключение затрагивают все варианты предмета, а отключение воды — что вместе с ней пропадут котлы с водой.
+- fix — «Сброс» после отключения только стоек или рамок больше не пишет «вернул блоков — 0».
+- fix — после сортировки таблицы сбора в Excel или Google Таблицах количество шалкеров считается правильно.
+- fix — на картинках выгрузки названия на китайском, японском и корейском больше не превращаются в пустые квадраты.
+- fix — грибная ножка больше не прибавляется к брёвнам в «Крупном сырье».
+- fix — «Крупное сырьё» считает серу и магмовые блоки добываемыми, а не просит серные шипы и магмовый крем.
+
+**Окно настроек**
+
+- fix — «Сбросить всё» больше не срабатывает от двойного щелчка: подтверждение принимается не раньше чем через 0,4 секунды.
+- fix — щелчок по другой строке во время назначения клавиши больше не стирает прежнюю клавишу.
+- fix — щелчок по полю с дробным числом больше не ставит наибольшее значение; там, где число бывает отрицательным, снова набирается минус.
+- fix — «Назад» возвращает в Mod Menu, если настройки открыли оттуда; кнопка сброса вкладки не работает вслепую во время поиска.
+- fix — вместе с Zone Focus свой прицел Easy Place не знал о зонах: он мог поставить блок, рамку, стойку или лёд из скрытой зоны, которых на экране не видно. Теперь скрытая зона спрятана и от него.
+- fix — рамки, картины и стойки из скрытой зоны Zone Focus оставались обведены голубым, хотя сама голограмма была спрятана.
+
+**EN**
+
+**"Ice instead of water" — a new Easy Place option** ("Easy Place" tab, "State by interaction" section, under "Waterlog", the row has a dashed frame; off by default). Where the schematic wants water or a waterlogged block, the mod places regular ice from your inventory, breaks it so that it turns into water, and then puts the block into that water. No buckets needed. It works in survival; plain water, bubble columns and kelp are filled too, but only once the walls and the floor around them are built, so the water does not spread. The ice is broken with a hotbar tool without Silk Touch (Silk Touch would just drop the ice). There must be a block or water under the cell: otherwise ice leaves no water, and the mod waits or, if you carry a water bucket, does it the old way. The option does nothing in the Nether and in creative mode.
+
+**"Build holograms in the background" — a new option for big schematics** ("Ghost Alpha" tab, "Big schematics" section; off by default for now). Litematica builds ghost blocks on the same thread that draws the frame: load a big schematic, change the layer or place a block, and the game freezes until every cell has been walked through. With the option on, building runs on free CPU cores and the frame does not wait. The picture is the same: nothing is cut, and the old ghost blocks stay visible until the new ones are ready.
+
+**"Faster frames with big schematics" — a new option** (same place; on by default). Every frame Litematica also draws the schematic columns that are not on screen, with their chests and signs, and draws the overlay in a separate pass for each column. The mod skips the extra work and draws the overlay in one pass. The picture is the same.
+
+- fix — thousands of chests, signs and banners in a schematic no longer slow down every frame: recent Litematica builds copied the whole list again for each block added to it.
+- fix — a wall of hundreds of item frames or armor stands in a schematic is no longer searched through in full for every chunk in every frame.
+
+**Easy Place** (same as in Easy Place Fix+)
+
+- fix — with Easy Place mode on, a plain right click far from the schematic did not place blocks, open doors or let you eat a carrot: the mod took such clicks for its own and cancelled them. It leaves them alone now.
+- fix — for a second after building, clicking a door, lever or repeater with a block in hand placed the block instead of using them.
+- fix — tripwire hooks, vines hanging below a wall, big dripleaf on a stem and attached pumpkin and melon stems were never placed.
+- fix — kelp, vines and glow berries several blocks long: looking at the top of the kelp from above or at the tip of a vine from below, Easy Place placed nothing. Now it starts from the end that has something to hold on to.
+- fix — stairs, a furnace, a chest or a repeater placed right after a piston, observer or dispenser came out turned the way that piston was, and the other way round. Same with "Aim one tick ahead".
+- fix — with the Easy Place protocol set to "None", a top slab above a floor was placed as a bottom one, and a bottom slab under a ceiling as a top one.
+- fix — with "No air placement" scaffolding could not go above the first block or sideways as a bridge.
+- fix — with "Never turn the player" vines, glow lichen and sculk veins went on the wrong face, and a fence gate opened backwards. The mod skips those now.
+- fix — "Give up on cells the server refuses" did not work for plain blocks (stone, planks, concrete) and for finishing: the mod said "skipping" and kept clicking.
+- fix — finishing (light, open, strip, waterlog) never worked under water.
+- fix — with a shield in the other hand logs were not stripped, copper not scraped, soil not tilled and paths not made.
+- fix — creative mode: an item the mod took from the backpack was only seen by you, while the server placed whatever had been in that slot. And the other way round: a tool "from nothing" and shelf items overwrote things in your hotbar. The mod now uses an empty slot or moves the item to the backpack first.
+- fix — Easy Place could put your filled shulker box into the build instead of an empty one.
+- fix — "Replace soil" together with "Dirt instead of grass" kept digging up and placing the same dirt; and with no soil block to place it left a hole.
+- fix — "Pick the tool for digging" ignored Efficiency and swapped an enchanted pickaxe for a plain one; right after placing it could leave you with an empty slot; the server took the first hit for a hit with the old tool, and leaves came back.
+- fix — when lighting a fire from the schematic the mod could use flint and steel on TNT.
+- fix — any map, potion or enchanted book went into an item frame, not the one from the schematic. With a high ping the item in the frame kept rotating.
+- fix — draining a block under water scooped the water next to it and used up all buckets; waterlogging a double slab or a block in the Nether wasted them.
+- fix — the empty side of a sign standing where the schematic has a sign could not be written by hand.
+- fix — an armor stand that hangs in the air in the schematic made the mod drop stands on the floor one after another. It now says that an item cannot place such a stand.
+- fix — when one item was missing for a powered shelf, the mod still took your hotbar apart.
+- fix — "Block placing off the schematic" let through snow placed by hand from the side.
+- fix — a cushion on a button, pressure plate or carpet: if the block under it is not there yet, the mod places that block first.
+- fix — "Hide blocks without support" did not hide mushrooms and crops without farmland and hanging signs without a wall; "Support from the next layer" offered sand that fell at once.
+- fix — with "Treat the server as vanilla" clicks on petals, leaf litter and vines still went out with a point outside the block, which is how anticheats recognise Easy Place.
+- fix — the mod kept a world in memory after you left it.
+- "Aim one tick ahead" is in the settings now ("Server and anticheat"): before, it could only be switched on in the file.
+
+**Counting, verification and HUD**
+
+- fix — the pinned list no longer disappears when you change dimension during a recount.
+- fix — two armor stands or minecarts right next to each other in the schematic no longer both count after placing one.
+- fix — spread water and lava that match the schematic no longer count as missing, so a fountain reaches 100%.
+- fix — a block whose cell holds grass or a fern counts as missing again.
+- fix — a damaged verification cache file no longer stops the cache from being saved forever.
+- fix — block verification no longer goes blind after a few big layers while you page through layers, and it reaches the far layers of huge schematics.
+- fix — with more errors than the marker limit, the nearest cells get the markers, not random ones.
+- fix — the verification summary says so when part of the area is not loaded and was not checked.
+- fix — the letter U in the recipe book and creative search no longer starts a chest search.
+- fix — on the HUD position screen the panel no longer leaves the screen after the window shrinks or the GUI scale grows.
+- fix — after leaving a server the mod no longer keeps the whole old world in memory.
+- fix — "Reset all" also resets the settings shared with Easy Place Fix+ and the hologram transparency; hotkeys set before the second mod was installed are no longer lost.
+
+**Schematics screen**
+
+- fix — double-click works at last: on a file it places the schematic, on a placement it opens "Move", on a group header it folds the group, in a text field it selects everything.
+- fix — with the "Materials" tab open on a placed schematic, the world recount runs once per tick, not every frame: the screen no longer lags on big schematics.
+- fix — when the whole build is above "Count up to Y", the "Materials" table is empty and says why, instead of showing the whole schematic as missing.
+- fix — while a new schematic is loading, the "Party" button no longer opens the Party of the previous one.
+- fix — with a schematic placed twice at different heights, "Disable on the current layer" uses the selected copy, not the first one found.
+- fix — the "Changed" filter no longer hides while it is on in a narrow window: it can always be switched off.
+- fix — in the "Split into zones" fields, digits, Enter and Delete no longer go to the file list (Enter placed the schematic, Delete asked to remove the file).
+- fix — with a drop-down open in the settings window, Enter no longer places the schematic under it and the wheel no longer scrolls the list below.
+- fix — the row selected in the server list (Syncmatica) is kept after "Download", "Load" and "Unload".
+- fix — an emoji in a name field is erased as a whole; before, half of it crashed the game on Linux and macOS when renaming a file.
+- fix — tooltips of rows hidden under the table header no longer pop up, and the scroll thumb keeps up with the cursor.
+
+**Chests and item transfer**
+
+- fix — broken or moved chests and shulker boxes leave the stock as soon as you are near their place.
+- fix — after looking up a recipe on top of a chest, items taken and put back are recorded again.
+- fix — two singleplayer worlds with the same name no longer share one stock.
+- fix — "Find in chests" no longer reports finds that are not there while all chests are highlighted, and "Clear search" switches that highlight off too.
+- fix — a shelf is no longer marked as a chest, and a selected chest that became a double one stays in the count.
+- fix — the transfer button on a furnace no longer leaves stone on the cursor or puts extra items back to smelt: the finished stack is taken as a whole.
+- fix — the transfer button on a loom no longer crafts the whole stack of banners, and an invisible banner card in a narrow window no longer catches clicks.
+
+**Party and holograms**
+
+- fix — in Party, waterlogged blocks, potted flowers and cauldrons are split the same way for everyone and no cell is left without an owner (all members should update).
+- fix — in Party you no longer see the upper halves of other members' doors and plants or the heads of their beds, and verification no longer calls them missing.
+- fix — after rejoining, Party remembers the far chunks it has already checked; after "Reload" on a schematic the split by cells keeps working.
+- fix — a new Party name can be accepted from a repeated invitation; a Party without members can no longer be sent as a broken invitation.
+- fix — with two schematics in different Parties, the HUD no longer says "shared list" while it shows shares only.
+- fix — "Only blocks from the inventory" with verification on no longer leaves ghosts of blocks you do not have.
+- fix — "Inner sides" switched on by that mode goes off together with it, even after a restart.
+- fix — support frames no longer hang in the world when Litematica holograms are off and no longer appear on a teammate's cell; "Support from the neighbouring layer" is lighter.
+- fix — the ghost of enchanted trimmed armor and of a patterned shield is no longer flooded with purple glint.
+- fix — with overlay outlines off, redstone, rails and string no longer lose their error highlight.
+- fix — the sub-region button in the Litematica editor opens the sub-region editor again, not the tab of this mod.
+
+**"Move" and the 3D preview**
+
+- fix — after moving a schematic with the Litematica tool, rotating and mirroring no longer bring it back to the old place, and the move itself can be undone.
+- fix — in "Look at the world", moving with the wheel or "+/−" is no longer rolled back when a coordinate field was selected; the height no longer jumps back after "Done" or Enter.
+- fix — "Undo" after deleting a schematic with its placements brings their groups back too, and pasting a position with Ctrl+V is undone with one press.
+- fix — the preview no longer shows what is built beyond the render distance as missing and no longer lowers the progress.
+- fix — progress is right when a region of the placement is moved, rotated or switched off; chests, shulker boxes, banners and heads that are not placed no longer look built.
+- fix — with "Cut" on, a click in the preview picks the visible block, not the hidden one above the cut.
+- fix — other glass, water, chests, shulker boxes and banners are visible behind glass in the preview again, from any angle.
+- fix — on wide screens the Voxy view in the "Selection" tab is no longer stretched, and the note about the simplified view matches the chosen quality.
+
+**Selection and schematic files**
+
+- fix — after saving a schematic under the same name, "Place", "Materials" and the export use the new build, not the old one.
+- fix — "Area analysis" warns when part of the selection is not loaded and its blocks are not counted; the 3D model of a zone fills in as chunks load.
+- fix — schematic search finds files when the schematics folder is a link to another folder.
+- fix — when paging through big schematics, the preview of the selected one no longer waits for all the ones you passed.
+- fix — the 2D selection map takes new colors after a resource pack change, and the thumbnail of a .schematic file appears right after opening it.
+- fix — the rename window warns that placements in other dimensions, worlds and servers keep the old name and will not load; a renamed placement shows its new name at once.
+- fix — when saving with a replacement, the name inside the schematic stays exactly as you typed it.
+
+**Materials, replacements and export**
+
+- fix — "Count up to Y" counts materials of a schematic that is not placed correctly even if the area was selected from top to bottom.
+- fix — disabling a replaced block no longer erases the replacement: "Enable" brings back the block you chose.
+- fix — after replacing torches, signs, banners or heads the row shows one name and one "Restore" item, which restores both the standing and the wall ones.
+- fix — the menu and the replacement window say honestly that replacing or disabling affects all variants of the item, and disabling water warns that water cauldrons go with it.
+- fix — "Reset" after disabling only armor stands or frames no longer says "blocks restored: 0".
+- fix — after sorting the gathering table in Excel or Google Sheets the number of shulker boxes is right.
+- fix — Chinese, Japanese and Korean names in exported pictures no longer turn into empty boxes.
+- fix — mushroom stems no longer add to logs in "Bulk materials".
+- fix — "Bulk materials" treats sulfur and magma blocks as mined instead of asking for sulfur spikes and magma cream.
+
+**Settings window**
+
+- fix — "Reset all" no longer fires on a double click: the confirmation is accepted 0.4 seconds later at the earliest.
+- fix — clicking another row while assigning a key no longer erases the previous key.
+- fix — a click on a field with a fractional number no longer sets the maximum; a minus can be typed again where negative numbers are allowed.
+- fix — "Back" returns to Mod Menu if the settings were opened from there; the tab reset button no longer works blindly during a search.
+- fix — with Zone Focus installed, Easy Place's own aiming did not know about zones: it could place a block, an item frame, an armor stand or ice from a hidden zone you cannot see. A hidden zone is now hidden from it as well.
+- fix — item frames, paintings and armor stands from a hidden Zone Focus zone kept their blue outline although the hologram itself was hidden.
+
+## 1.0.51+26.3 — 23.12.2026
+
+**RU**
+
+- **«Не ставить блоки в воздух» — новая опция Easy Place** (вкладка Easy Place, раздел «Сервер и античит», строка обведена пунктиром; по умолчанию выключена). Обычный Easy Place кликает по самой пустой клетке, поэтому блок встаёт и там, где рядом нет ни одного блока. Игрок без модов так не может, и на многих серверах Easy Place запрещён именно из-за этого. С опцией блок ставится, только когда рядом с клеткой уже стоит другой блок: мод кликает по его грани, а не по пустой клетке. Сначала берётся грань, повёрнутая к вам; если такой нет — отвёрнутая. Клетка без соседей ждёт, а над хотбаром появляется «Нет опоры — в воздух блок не ставится». Плиты, ступени, брёвна, люки, факелы и кнопки встают в нужном положении, когда рядом есть подходящий для этого сосед: например, верхняя плита — от блока сбоку или сверху, но не от пола. Блок рядом с сундуком ставится с приседом, сундук при этом не открывается.
+- fix — **Числа в HUD больше не зависят от того, как Litematica сверяет предметы.** Мод сам считает, что у вас с собой: хватает — зелёное, часть — жёлтое, нет — красное. На Minecraft 26.4 эти числа сломало обновление Litematica: они оставались красными, хотя предметов хватало. В Litematica для 26.3 этой ошибки нет, поэтому сейчас ничего не поменяется; если такое же обновление выйдет и для 26.3, числа останутся верными.
+- Полезно знать: если у вас стоит Easy Place Fix+, обновите его до 1.0.24-beta.1 или новее — установку ведёт он, и со старыми его версиями опция не работает. Со старой версией строка опции в настройках неактивна.
+
+**EN**
+
+- **"No air placement" — a new Easy Place option** ("Easy Place" tab, "Server and anticheat" section, the row has a dashed frame; off by default). Stock Easy Place clicks the empty cell itself, so a block goes in even where nothing stands next to it. A player without mods cannot do that, and many servers ban Easy Place for exactly this reason. With the option on, a block is placed only when another block already stands next to the cell: the mod clicks that block's face, not the empty cell. It picks a face turned towards you; if there is none, it clicks one turned away. A cell with no neighbours waits, and "Nothing to place against — air placement is off" shows above the hotbar. Slabs, stairs, logs, trapdoors, torches and buttons come out the right way once a suitable neighbour is there: a top slab, for example, goes in from a block beside or above it, but not from the floor. A block next to a chest is placed with a sneak click, and the chest does not open.
+- fix — **The numbers in the HUD no longer depend on how Litematica matches items.** The mod now counts what you carry itself: enough — green, some — yellow, none — red. On Minecraft 26.4 a Litematica update broke these numbers, and they stayed red even when you had enough. Litematica for 26.3 does not have that problem, so nothing looks different for now; if the same change comes to 26.3, the numbers stay right.
+- Good to know: if you use Easy Place Fix+, update it to 1.0.24-beta.1 or newer — it drives the placement, and the option does not work with older versions of it. With an older one the option's row in the settings is inactive.
+
+## 1.0.51-beta.1+26.3 — 20.12.2026 (бета)
+
+**RU**
+
+- **«Не ставить блоки в воздух» — новая опция Easy Place** (вкладка Easy Place, раздел «Сервер и античит», строка обведена пунктиром; по умолчанию выключена). Обычный Easy Place кликает по самой пустой клетке, поэтому блок встаёт и там, где рядом нет ни одного блока. Игрок без модов так не может, и на многих серверах Easy Place запрещён именно из-за этого. С опцией блок ставится, только когда рядом с клеткой уже стоит другой блок: мод кликает по его грани, как при обычной стройке. Клетка без соседей ждёт, а над хотбаром появляется «Нет опоры — в воздух блок не ставится». Плиты, ступени, брёвна, люки, факелы и кнопки встают в нужном положении, когда рядом есть подходящий для этого сосед: например, верхняя плита — от блока сбоку или сверху, но не от пола. Блок рядом с сундуком ставится с приседом, сундук при этом не открывается.
+- Полезно знать: если у вас стоит Easy Place Fix+, обновите его до 1.0.24-beta.1 или новее — установку ведёт он, и опция работает только с этой версией. Со старой версией строка опции в настройках неактивна.
+
+**EN**
+
+- **"No air placement" — a new Easy Place option** ("Easy Place" tab, "Server and anticheat" section, the row has a dashed frame; off by default). Stock Easy Place clicks the empty cell itself, so a block goes in even where nothing stands next to it. A player without mods cannot do that, and many servers ban Easy Place for exactly this reason. With the option on, a block is placed only when another block already stands next to the cell: the mod clicks that block's face, the way you build by hand. A cell with no neighbours waits, and "Nothing to place against — air placement is off" shows above the hotbar. Slabs, stairs, logs, trapdoors, torches and buttons come out the right way once a suitable neighbour is there: a top slab, for example, goes in from a block beside or above it, but not from the floor. A block next to a chest is placed with a sneak click, and the chest does not open.
+- Good to know: if you use Easy Place Fix+, update it to 1.0.24-beta.1 or newer — it drives the placement, and the option works only with that version. With an older one the option's row in the settings is inactive.
+
+## 1.0.50+26.3 — 12.12.2026
+
+**RU**
+
+- fix — **С шейдерами Iris превью схемы не строилось: «Could not build the model: Maximum capacity of ByteBufferBuilder exceeded».** Ошибка была в библиотеке, во вкладке «Выделение» и в других превью. Пока Iris с включённым шейдерпаком рисует мир, он подменяет формат вершин у всех, кто собирает блоки, и превью не помещалось в свой буфер. Теперь мод сам раскладывает вершины превью, и Iris их не трогает.
+
+**EN**
+
+- fix — **With Iris shaders on, the schematic preview failed to build: "Could not build the model: Maximum capacity of ByteBufferBuilder exceeded".** It showed up in the library, the "Selection" tab and other previews. While Iris renders the world with a shader pack on, it swaps the vertex format for everyone building block vertices, and the preview no longer fit its buffer. The mod now lays out the preview vertices itself, and Iris leaves them alone.
+
+## 1.0.49+26.3 — 07.12.2026
+
+**RU**
+
+- fix — **Во вкладке «Материалы» список сам уезжал к выбранной строке.** Выбрали строку или отключили блок, отлистали список — через секунду он возвращался обратно, а в «Списке HUD» после отключения блока уезжал в самый низ, и пролистать вверх не удавалось. Теперь пересчёт список не двигает: он прокручивается только от ваших действий — клавиш и замены блока.
+- fix — **На сервере подушки, вагонетки, стойки для брони и рамки новой стройки не попадали в HUD и в таблицу.** Мод считал недостающими только те сущности, что стоят в 12 блоках от игрока, а про остальные молчал: строки пропадали из HUD и из выгрузки «Только недостающее», голограммы таких сущностей не подсвечивались, Ctrl+B их не отмечал. Теперь сущность, которую вы ещё не видели на месте, считается недостающей — как блок. Поставленное запоминается и после перезахода в игру: издалека оно по-прежнему не «пропущено».
+- fix — **Вазы «перестали набираться и ставиться» у тех, у кого стоит старый Easy Place Fix+.** С Easy Place Fix+ старее 1.0.23 обычные узорчатые вазы не ставятся и автонабор их не берёт: правила ваз у двух модов разошлись, а игрок ничего об этом не видел. Теперь при входе в мир мод один раз пишет об этом в чат и в лог и просит обновить Easy Place Fix+ до 1.0.23 или новее. Запуску игры это не мешает.
+- fix — **В творческом режиме Easy Place мог поставить не тот предмет.** Если нужная вещь (подушка, стойка для брони, инструмент доводки, флаг с узором) лежала в инвентаре, а не на панели быстрого доступа, мод брал её в руку только у себя, а сервер об этом не узнавал и ставил то, что было в руке раньше: вместо подушки на сундук вставал второй сундук. Теперь сервер получает взятый предмет.
+- **Подсветка шалкеров с нужным.** В инвентаре и в любом открытом контейнере шалкер или мешок, в котором лежит то, чего ещё не хватает для схемы или слоя, обведён золотой рамкой. Наведите курсор — в подсказке видно, что нужно внутри: «Нужно внутри: Камень ×5 (не хватает 3)». Рамка пропадает, когда нужное достроено; «С учётом склада» её не убирает. Настройка — «Подсветка» → «Внутри контейнера» → «Подсвечивать шалкеры с нужным» (включена). Работает и без поиска по сундукам.
+- **«Показывать только лишнее» — новая опция у «Не копать лишнего»** (вкладка Easy Place, строка обведена пунктиром). Пока она включена и «Не копать лишнего» работает, голограмма схемы не рисуется, а в мире подсвечено только то, что нужно убрать: лишние блоки (в схеме там пусто) и блоки не на своём месте. Недостающие блоки и те, что «Не копать лишнего» сломать не даст, не подсвечиваются. Прицел проходит сквозь клетки схемы, Easy Place по ним не ставит. Проверку блоков (Ctrl+B) включать не нужно, её настройки не меняются; выключили опцию — голограмма возвращается.
+- Полезно знать: сразу после обновления подушки, вагонетки, стойки для брони и рамки, поставленные раньше, числятся недостающими, пока вы один раз не подойдёте к ним, — мод их ещё не видел. Исправление творческого режима — во встроенном Easy Place; если стоит Easy Place Fix+, Easy Place ведёт он.
+
+**EN**
+
+- fix — **In the "Materials" tab the list scrolled back to the selected row by itself.** Select a row or disable a block, scroll away — a second later the list jumped back, and in the "HUD list" it went to the very bottom after disabling a block and could not be scrolled up. A recount no longer moves the list: it scrolls only on your own actions — keys and block replacement.
+- fix — **On a server, cushions, minecarts, armor stands and item frames of a new build were missing from the HUD and the table.** The mod counted as missing only the entities within 12 blocks of the player and said nothing about the rest: their rows vanished from the HUD and from the "Missing only" export, their holograms were not highlighted and Ctrl+B did not mark them. An entity you have not yet seen in place now counts as missing — like a block. What you have placed is remembered across restarts: from afar it is still not "missing".
+- fix — **Decorated pots "were no longer picked up or placed" for players with an old Easy Place Fix+.** With Easy Place Fix+ older than 1.0.23 plain decorated pots are not placed and auto-transfer does not take them: the pot rules of the two mods differ, and the player was told nothing. Now, when you enter a world, the mod says so once in chat and in the log and asks you to update Easy Place Fix+ to 1.0.23 or newer. Game launch is not blocked.
+- fix — **In Creative, Easy Place could place the wrong item.** When the needed item (a cushion, an armor stand, a finishing tool, a patterned banner) was in the inventory rather than on the hotbar, the mod put it in hand on the client only; the server never learned about it and used whatever had been in hand before — a second chest landed on a chest instead of a cushion. The server now receives the picked item.
+- **Highlight for shulkers holding needed items.** In your inventory and in any open container, a shulker box or bundle that holds something still missing for the schematic or the layer gets a gold frame. Hover it to see what is needed inside: "Needed inside: Stone ×5 (missing 3)". The frame goes away once the needed item is built; "Count storage" does not remove it. The setting is "Highlight" → "Inside a container" → "Highlight shulkers with needed items" (on by default). Works without the chest search too.
+- **"Show only what to remove" — a new option of "Do not dig the wrong thing"** (Easy Place tab, the row has a dashed frame). While it is on and "Do not dig the wrong thing" is in effect, the schematic hologram is not drawn and only what has to be removed is highlighted in the world: extra blocks (nothing in the schematic there) and blocks that are not in their place. Missing blocks, and blocks the dig guard would not let you break, are not highlighted. The crosshair passes through the schematic cells and Easy Place does not place into them. You do not need to turn on the block check (Ctrl+B) and its settings are not changed; turn the option off and the hologram is back.
+- Good to know: right after the update, cushions, minecarts, armor stands and item frames you placed earlier show as missing until you come near them once — the mod has not seen them yet. The Creative fix is in the built-in Easy Place; while Easy Place Fix+ is installed, Easy Place is run by that mod.
+
+## 1.0.48+26.3 — 05.12.2026
+
+**RU**
+
+- fix — **Поиск по сундукам подсвечивал сундуки не с тем флагом.** Схеме нужен чёрный флаг с узором, а отмечались и сундуки с простыми чёрными флагами, и с чёрными флагами другого узора: поиск сверял только вид предмета. Теперь сверяется и узор — подсвечивается только сундук, где лежит точно такой флаг. То же для узорчатых ваз с черепками, голов игроков и блоков света, для ячеек открытого сундука, эндер-сундука и рамок.
+- fix — **Обычные узорчатые вазы (без черепков) шли в списке двумя строками, а автонабор гонял их туда-сюда.** В 26.3 такая ваза записывается двумя способами (без данных о сторонах и «четыре кирпича»), и мод принимал их за разные предметы. Автонабор брал вазы из сундука, тут же выкладывал обратно и брал снова. Теперь обычная ваза — одна строка, и автонабор берёт ровно столько, сколько не хватает.
+- fix — **Easy Place иногда не ставил обычную вазу.** Причина та же: ваза из верстака «не совпадала» с вазой схемы. Теперь ваза без черепков ставится любая, ваза с черепками — с такими же черепками. Содержимое вазы не учитывается.
+- Поворот подбирается только для ваз с черепками. Вазу без черепков (или с одним и тем же черепком на всех четырёх сторонах) мод ставит как есть и считает построенной при любом повороте — в списке, в проверке Ctrl+B и в оверлее Litematica.
+- Если у вас стоит Easy Place Fix+, обновите и его до 1.0.23: при нём Easy Place ведёт он. В Party всем участникам нужна одна версия мода — строка обычной вазы теперь считается иначе.
+
+**EN**
+
+- fix — **Chest search highlighted chests with the wrong banner.** The schematic needs a black banner with a pattern, but chests with plain black banners and with black banners of another pattern were marked too: the search compared the item type only. It now compares the pattern as well — only a chest holding exactly that banner is highlighted. The same goes for decorated pots with sherds, player heads and Light blocks, for slots of an open chest, the ender chest and item frames.
+- fix — **Plain decorated pots took two rows in the list, and auto-transfer shuffled them back and forth.** In 26.3 a pot without sherds is stored in two ways (no side data, or "four bricks"), and the mod treated them as different items. Auto-transfer took pots from a chest, put them straight back and took them again. A plain pot is now one row, and auto-transfer takes exactly what is missing.
+- fix — **Easy Place sometimes did not place a plain decorated pot.** Same cause: a pot from the crafting table "did not match" the pot in the schematic. Any pot without sherds is placed now; a pot with sherds needs the same sherds. The pot's contents are ignored.
+- Rotation is picked only for pots with sherds. A pot without sherds (or with the same sherd on all four sides) is placed as is and counts as built at any rotation — in the list, in the Ctrl+B check and in Litematica's overlay.
+- If you use Easy Place Fix+, update it to 1.0.23 as well: while it is installed, Easy Place is run by that mod. In a Party every member should be on the same version — the list row of a plain pot is counted differently now.
+
+## 1.0.47+26.3 — 05.12.2026
+
+**RU**
+
+- fix — **В Party после стройки оставалась недостача, хотя свою часть игрок поставил.** Клетки схемы уже были закреплены за участниками, но голограмма показывала все клетки подряд: блок, поставленный в клетку напарника, уменьшал его список, а свои клетки оставались пустыми. Теперь в Party игрок видит в мире только свою часть: голограммы клеток других участников скрыты, прицел и Easy Place в них не попадают. Поставили всё, что видно, — в HUD ноль. Чья доля выбрана в окне Party, те клетки и видны; «Весь список» показывает всю схему.
+- Проверка блоков (Ctrl+B) в Party отмечает «пропущено», «не тот блок» и «не то состояние» только в своих клетках. «Лишние» блоки по-прежнему видны всем.
+- Party сочетается с остальными режимами: «Только блоки из инвентаря», «Скрывать блоки без опоры», слои Litematica, зоны Zone Focus. В зоне HUD и голограммы показывают вашу часть этой зоны, а автопереход Zone Focus срабатывает, когда готова ваша часть.
+- Стойки для брони, рамки и подушки из схемы делятся так же: чужие не показываются и не ставятся.
+
+**EN**
+
+- fix — **In a Party, a shortage remained after building even though the player had placed their part.** Schematic cells were already assigned to members, but the hologram showed every cell: a block placed into a partner's cell reduced the partner's list while your own cells stayed empty. Now a Party member sees only their own part in the world: holograms of other members' cells are hidden, and the crosshair and Easy Place pass through them. Place everything you see and the HUD reads zero. The share picked in the Party window decides which cells are shown; "Whole list" shows the whole schematic.
+- Block verification (Ctrl+B) in a Party marks "missing", "wrong block" and "wrong state" only in your own cells. "Extra" blocks are still shown to everyone.
+- The Party works together with the other modes: "Only blocks from inventory", "Hide unsupported blocks", Litematica layers and Zone Focus zones. Inside a zone the HUD and the holograms show your part of that zone, and Zone Focus auto-advance fires when your part is done.
+- Armor stands, item frames and cushions from the schematic are split the same way: other members' ones are neither shown nor placed.
+
+## 1.0.46+26.3 — 04.12.2026
+
+**RU**
+
+- fix — **В режиме одного слоя после стройки вдвоём оставались лишние блоки.** Доля Party считалась на всю схему, а HUD в режиме слоя показывал только текущий слой: каждый брал в слое больше, чем ему досталось, и вместе ставили не всё — часть блоков оставалась ничьей. Теперь каждая клетка схемы закреплена за одним участником: в каждом слое клетки делятся по долям вперемешку, одинаково у всех. В HUD и «Материалах» «не хватает» — только в ваших клетках, поэтому в любом слое и на любой стадии стройки доли вместе равны тому, что не хватает. Чужая стройка вашу долю не меняет. Учёт «поставлено мной» больше не нужен и убран.
+- Пока идёт Party, её кнопка «Party #N» есть в шапке Material HUD — во всех вкладках «Схем» и в «Настройках»; нажатие открывает её «Материалы».
+- Кнопка Party во вкладке «Материалы» теперь всегда фиолетовая: без Party — тусклой рамкой, с Party — ярким пульсирующим пунктиром.
+- «Выйти» и «Распустить» в окне Party — красным пунктиром.
+
+**EN**
+
+- fix — **In single-layer mode, blocks were left over after building together.** The Party share was counted for the whole schematic, while the HUD in layer mode showed only the current layer: each player took more of the layer than was theirs, and together they didn't place everything — some blocks belonged to no one. Now every cell of the schematic belongs to one member: in each layer the cells are split by shares, interleaved, the same on every client. "Missing" in the HUD and in Materials counts only your cells, so in any layer and at any stage of the build the shares add up to exactly what is missing. Others' building doesn't change your share. Tracking "placed by me" is no longer needed and is gone.
+- While a Party is on, its "Party #N" button sits in the Material HUD header — on every Schematics tab and in Settings; it opens that Party's Materials.
+- The Party button in the Materials tab is now always violet: a dim outline without a Party, a bright pulsing dashed outline with one.
+- "Leave" and "Disband" in the Party window have a red dashed outline.
+
+## 1.0.45+26.3 — 04.12.2026
+
+**RU**
+
+- fix — **Доля Party таяла, пока строят другие.** Party делила пополам то, что ещё не поставлено в мире, и пересчитывала это после каждого блока. Если напарник отошёл, тот, кто строит, после каждого похода снова получал половину остатка и ходил за материалами по нескольку раз вместо одного. Теперь доля твёрдая — на всю схему: в HUD и «Материалах» «не хватает» = ваша доля минус то, что поставили вы сами (мод запоминает свои постановки, в том числе Easy Place), но не больше, чем не хватает в мире. Чужая стройка вашу долю не уменьшает. Чтобы взять и за отошедшего, нажмите в окне Party его долю или «Весь список».
+- fix — **Из принятой Party, которая не нашла свою схему, нельзя было выйти.** Окно Party у такой схемы предлагало только привязать её. Теперь рядом есть «Выйти из Party».
+- Кнопка Party во вкладке «Материалы», пока идёт Party, — своего фиолетового цвета, с бегущим и пульсирующим пунктиром; «Распустить» и «Выйти» в окне Party — тем же цветом.
+- fix — **Party не находила схему у участника, хотя файл тот же.** Если у ведущего в схеме что-то отключено или заменено (например, песок душ отключён), Party сравнивала списки уже с этими правками, а у участника список был полный. Участник видел «среди загруженных схем нет той, что у ведущего», и доля не появлялась. Теперь Party делит схему такой, какой она лежит в файле: свои замены и отключения блоков, слоёв и сущностей у каждого свои и на делёж не влияют. Ведущему уже созданной Party нужно один раз нажать «Взять новый список» в окне Party и поделиться приглашением заново.
+
+**EN**
+
+- fix — **A Party share kept shrinking while others built.** The Party halved whatever was still missing in the world and recounted after every block. If the partner stepped away, the builder got half of the rest again after every trip and fetched materials several times instead of once. The share is now fixed for the whole schematic: "missing" in the HUD and in Materials is your share minus what you placed yourself (the mod remembers your own placements, Easy Place included), but never more than is missing in the world. Others' building no longer reduces your share. To cover a partner who left, pick their share or "Whole list" in the Party window.
+- fix — **A Party that was accepted but never found its schematic couldn't be left.** The Party window for such a schematic only offered to bind it. It now also has "Leave the Party".
+- While a Party is on, the Party button in the Materials tab has its own violet color and a running, pulsing dashed outline; "Disband" and "Leave" in the Party window use the same color.
+- fix — **A Party member's client didn't find the schematic even though the file was the same.** When the host had something disabled or replaced in the schematic (say, soul sand disabled), the Party compared lists with those edits applied, while the member's list was complete. The member saw "none of the loaded schematics is the host's one" and got no share. The Party now splits the schematic as it is in the file: block, layer and entity replacements or disables are personal and no longer affect the split. For a Party created before this fix, the host presses "Use the new list" in the Party window once and shares the invite again.
+
 ## 1.0.44+26.3 — 02.12.2026
 
 **RU**

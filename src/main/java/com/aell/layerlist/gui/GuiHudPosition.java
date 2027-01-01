@@ -111,7 +111,8 @@ public class GuiHudPosition extends ZfScreen
     {
         super.initGui();
 
-        this.subtitle = "X " + this.posX + " · Y " + this.posY;
+        int[] size = LayerHudRenderer.getPanelScreenSize();
+        this.subtitle = "X " + this.shownX(size) + " · Y " + this.shownY(size);
         this.message = Strings.plain(LayerListConfigs.HUD_CUSTOM_POSITION.getBooleanValue()
                 ? "layerlist.gui.move_hud.hint_custom"
                 : "layerlist.gui.move_hud.hint_default");
@@ -193,13 +194,14 @@ public class GuiHudPosition extends ZfScreen
         int mouseX = (int) click.x();
         int mouseY = (int) click.y();
         int[] size = LayerHudRenderer.getPanelScreenSize();
+        int x = this.shownX(size);
+        int y = this.shownY(size);
 
-        if (mouseX >= this.posX && mouseY >= this.posY
-                && mouseX < this.posX + size[0] && mouseY < this.posY + size[1])
+        if (mouseX >= x && mouseY >= y && mouseX < x + size[0] && mouseY < y + size[1])
         {
             this.dragging = true;
-            this.grabOffsetX = mouseX - this.posX;
-            this.grabOffsetY = mouseY - this.posY;
+            this.grabOffsetX = mouseX - x;
+            this.grabOffsetY = mouseY - y;
             LayerListConfigs.HUD_CUSTOM_POSITION.setBooleanValue(true);
 
             return true;
@@ -248,6 +250,20 @@ public class GuiHudPosition extends ZfScreen
         return super.onKeyTyped(input);
     }
 
+    /**
+     * Где панель видна: сохранённое место прижимается к краю, как в игре, — окно могло стать меньше или масштаб
+     * GUI больше. Само сохранённое место меняет только перетаскивание.
+     */
+    private int shownX(int[] size)
+    {
+        return LayerHudRenderer.clampScreenX(this.posX, size[0]);
+    }
+
+    private int shownY(int[] size)
+    {
+        return LayerHudRenderer.clampScreenY(this.posY, size[1]);
+    }
+
     private void moveTo(int screenX, int screenY)
     {
         int[] size = LayerHudRenderer.getPanelScreenSize();
@@ -289,10 +305,11 @@ public class GuiHudPosition extends ZfScreen
     protected void drawContents(GuiContext ctx, int mouseX, int mouseY, float partialTicks)
     {
         int[] size = LayerHudRenderer.getPanelScreenSize();
-        boolean hovered = mouseX >= this.posX && mouseY >= this.posY
-                && mouseX < this.posX + size[0] && mouseY < this.posY + size[1];
+        int x = this.shownX(size);
+        int y = this.shownY(size);
+        boolean hovered = mouseX >= x && mouseY >= y && mouseX < x + size[0] && mouseY < y + size[1];
 
-        Draw.roundEdge(ctx, this.posX - HANDLE_PAD, this.posY - HANDLE_PAD,
+        Draw.roundEdge(ctx, x - HANDLE_PAD, y - HANDLE_PAD,
                 size[0] + HANDLE_PAD * 2, size[1] + HANDLE_PAD * 2, Theme.RADIUS,
                 this.dragging || hovered ? Theme.GREEN : Theme.GREEN_EDGE);
 
@@ -300,20 +317,20 @@ public class GuiHudPosition extends ZfScreen
         {
             if (this.snappedX)
             {
-                Draw.rect(ctx, this.posX + size[0] / 2, 0, 1, this.height,
+                Draw.rect(ctx, x + size[0] / 2, 0, 1, this.height,
                         Theme.alpha(Theme.GREEN, 0.7F));
             }
 
             if (this.snappedY)
             {
-                Draw.rect(ctx, 0, this.posY + size[1] / 2, this.width, 1,
+                Draw.rect(ctx, 0, y + size[1] / 2, this.width, 1,
                         Theme.alpha(Theme.GREEN, 0.7F));
             }
         }
 
-        LayerHudRenderer.drawAtScreenPos(ctx, this.posX, this.posY);
+        LayerHudRenderer.drawAtScreenPos(ctx, x, y);
 
-        this.subtitle = "X " + this.posX + " · Y " + this.posY;
+        this.subtitle = "X " + x + " · Y " + y;
 
         this.drawChips(ctx, size);
         this.drawFooter(ctx);

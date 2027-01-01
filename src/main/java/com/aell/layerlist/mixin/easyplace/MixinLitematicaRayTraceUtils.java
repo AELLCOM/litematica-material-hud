@@ -41,7 +41,7 @@ public abstract class MixinLitematicaRayTraceUtils
     private static void layerlist$aimFurthest(Level worldClient, Entity entity, double maxRange,
             CallbackInfoReturnable<RayTraceUtils.RayTraceWrapper> cir)
     {
-        if (! EasyPlaceModule.isActive() || ! AutoPlaceState.inHandler())
+        if (! EasyPlaceModule.isActive() || ! AutoPlaceState.inHandler() || layerlist$aimIceWater(cir))
         {
             return;
         }
@@ -58,6 +58,11 @@ public abstract class MixinLitematicaRayTraceUtils
         }
 
         if (current != null && ! layerlist$deadEnd(current))
+        {
+            return;
+        }
+
+        if (layerlist$aimColumn(worldClient, entity, maxRange, current, cir))
         {
             return;
         }
@@ -135,7 +140,7 @@ public abstract class MixinLitematicaRayTraceUtils
     private static void layerlist$aimGenericPlants(Level level, Entity entity, double maxRange, boolean respectRange,
             boolean targetFluids, boolean flag, CallbackInfoReturnable<RayTraceUtils.RayTraceWrapper> cir)
     {
-        if (! EasyPlaceModule.isActive() || ! AutoPlaceState.inHandler())
+        if (! EasyPlaceModule.isActive() || ! AutoPlaceState.inHandler() || layerlist$aimIceWater(cir))
         {
             return;
         }
@@ -168,6 +173,11 @@ public abstract class MixinLitematicaRayTraceUtils
             return;
         }
 
+        if (layerlist$aimColumn(level, entity, maxRange, current, cir))
+        {
+            return;
+        }
+
         // Лоза — как раньше: только мимо схемы или вместо лозы-тупика
         boolean plants = ! schematicHit || layerlist$plantCell(current);
         RayTraceUtils.RayTraceWrapper wrapper = layerlist$aim(level, entity, maxRange, false);
@@ -190,6 +200,54 @@ public abstract class MixinLitematicaRayTraceUtils
                     + com.aell.layerlist.easyplace.EpDebug.at(wrapper.getBlockHitResult().getBlockPos()));
             cir.setReturnValue(wrapper);
         }
+    }
+
+    /** «Лёд вместо воды»: в клетке уже вода, и Easy Place ставит в неё блок — куда бы ни смотрел игрок. */
+    private static boolean layerlist$aimIceWater(CallbackInfoReturnable<RayTraceUtils.RayTraceWrapper> cir)
+    {
+        BlockHitResult ready = com.aell.layerlist.easyplace.IceWater.aim();
+
+        if (ready == null)
+        {
+            return false;
+        }
+
+        cir.setReturnValue(new RayTraceUtils.RayTraceWrapper(RayTraceUtils.RayTraceWrapper.HitType.SCHEMATIC_BLOCK, ready));
+
+        return true;
+    }
+
+    /** Наведена клетка колонны, которой ещё не на чем держаться: ставим с начала колонны ({@link AirTarget#columnStart}). */
+    private static boolean layerlist$aimColumn(Level level, Entity entity, double maxRange,
+            @Nullable RayTraceUtils.RayTraceWrapper current, CallbackInfoReturnable<RayTraceUtils.RayTraceWrapper> cir)
+    {
+        if (current == null || current.getHitType() != RayTraceUtils.RayTraceWrapper.HitType.SCHEMATIC_BLOCK
+                || current.getBlockHitResult() == null)
+        {
+            return false;
+        }
+
+        BlockHitResult start;
+
+        try
+        {
+            start = AirTarget.columnStart(level, entity, current.getBlockHitResult().getBlockPos(), maxRange);
+        }
+        catch (RuntimeException | LinkageError e)
+        {
+            return false;
+        }
+
+        if (start == null)
+        {
+            return false;
+        }
+
+        com.aell.layerlist.easyplace.EpDebug.say("прицел (начало колонны) → "
+                + com.aell.layerlist.easyplace.EpDebug.at(start.getBlockPos()));
+        cir.setReturnValue(new RayTraceUtils.RayTraceWrapper(RayTraceUtils.RayTraceWrapper.HitType.SCHEMATIC_BLOCK, start));
+
+        return true;
     }
 
     /** Наведена клетка схемы с огнём: контур у него — пластинка у самого пола, луч проходит над ней. */

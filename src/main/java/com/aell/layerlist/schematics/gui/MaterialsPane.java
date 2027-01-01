@@ -47,9 +47,12 @@ import fi.dy.masa.litematica.data.DataManager;
 import fi.dy.masa.litematica.materials.MaterialListEntry;
 import fi.dy.masa.litematica.schematic.LitematicaSchematic;
 import fi.dy.masa.litematica.schematic.placement.SchematicPlacement;
+import fi.dy.masa.litematica.schematic.placement.SubRegionPlacement;
+import fi.dy.masa.litematica.selection.Box;
 import fi.dy.masa.malilib.render.GuiContext;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.HashMap;
@@ -132,6 +135,7 @@ final class MaterialsPane extends Pane
     private static final long EXPORT_RECOUNT_MAX_MS = 120_000L;
     /** Тиков без данных и без прохода по чанкам, после которых счётчик считается пустым (≈ 1 с). */
     private static final int GIVE_UP_TICKS = 20;
+    private static final long TICK_MS = 50L;
     private static final long GIVE_UP_RETRY_MS = 10_000L;
     /** Запас на расхождение своей оценки места в подвале с раскладкой экрана. */
     private static final int FOOTER_SLACK = Ui.PAD_GROUP;
@@ -187,11 +191,14 @@ final class MaterialsPane extends Pane
     private @Nullable List<MaterialListEntry> counterStale;
     private long counterAwaitSince;
     private int counterTicks;
+    private long counterTickedAt;
     private long counterCheckedAt;
     private long placementsCheckedAt;
     /** Счётчик ничего не насчитал и не считает (схема пуста или мир не тот): показан файл целиком, как у неразмещённой. */
     private boolean counterGaveUp;
     private long counterGaveUpAt;
+    /** Размещения источника целиком выше «Считать до Y»: строк нет, и это честный ответ. */
+    private boolean aboveLimit;
     /** Схема-источник не размещена в мире: таблица — весь файл, «Только недостающее» сверяет с инвентарём. */
     private boolean unplaced;
     /** Строки таблицы собраны со сверкой по инвентарю (схема не размещена): сменилось — пересобрать. */
@@ -249,6 +256,14 @@ final class MaterialsPane extends Pane
     private Map<String, BlockReplacements.RowState> rowStates = Map.of();
     /** После замены выбрать строку нового блока, когда придут пересчитанные строки. */
     private @Nullable String selectAfter;
+    /**
+     * Строку {@link #selectAfter} ещё и показать (прокрутить к ней): только после замены и отката — там строка
+     * становится другим предметом и встаёт в другое место списка. Отключение, включение и слои строку не меняют:
+     * список остаётся там, где его листал игрок, даже если строка уехала вниз (потухшие — в конце).
+     */
+    private boolean selectAfterReveal;
+    /** Сколько пересчётов подряд строки {@link #selectAfter} не нашлось (ждём не дольше трёх). */
+    private int selectAfterMisses;
 
     MaterialsPane(GuiSchematics screen)
     {
@@ -505,6 +520,9 @@ final class MaterialsPane extends Pane
         // Другая схема — старые строки чужие; тот же источник (пересчёт) — пусть стоят до новых
         if (! same)
         {
+            this.schematic = null;
+            this.rowStates = Map.of();
+            this.disabledBlocks = Map.of();
             this.lines = List.of();
             this.rawRows = List.of();
             this.rawSet = false;
@@ -789,6 +807,12 @@ final class MaterialsPane extends Pane
         {
             this.partyRevision = Parties.revision();
 
+            // Чьи клетки считать, решает счётчик размещения: другая доля — другой счёт
+            if (this.counter != null)
+            {
+                this.counter.markDirty();
+            }
+
             if (this.rawSet && this.partySchematic() != null)
             {
                 this.setRows(this.rawRows, this.rawVerified);
@@ -960,6 +984,50 @@ final class MaterialsPane extends Pane
      * В мире есть размещение, подходящее под {@code matcher}, и в нём есть что считать (включённые подобласти).
      * Выключенное в Litematica (голограмма скрыта) — тоже: сверка идёт по файлу схемы, а не по голограмме.
      */
+    /** Все размещения источника начинаются выше «Считать до Y». */
+    private static boolean allAboveLimit(@Nullable Predicate<SchematicPlacement> matcher)
+    {
+        long limit = MaterialCutoff.limitY();
+        boolean any = false;
+
+        if (matcher == null || limit == Long.MAX_VALUE)
+        {
+            return false;
+        }
+
+        try
+        {
+            for (SchematicPlacement placement : DataManager.getSchematicPlacementManager().getAllSchematicsPlacements())
+            {
+                if (! matcher.test(placement))
+                {
+                    continue;
+                }
+
+                for (Box box : placement.getSubRegionBoxes(SubRegionPlacement.RequiredEnabled.PLACEMENT_ENABLED).values())
+                {
+                    if (box.getPos1() == null || box.getPos2() == null)
+                    {
+                        continue;
+                    }
+
+                    if (Math.min(box.getPos1().getY(), box.getPos2().getY()) <= limit)
+                    {
+                        return false;
+                    }
+
+                    any = true;
+                }
+            }
+        }
+        catch (RuntimeException e)
+        {
+            return false;
+        }
+
+        return any;
+    }
+
     private static boolean anyPlaced(Predicate<SchematicPlacement> matcher)
     {
         try
@@ -1003,6 +1071,7 @@ final class MaterialsPane extends Pane
         }
 
         this.counterTicks = 0;
+        this.aboveLimit = false;
 
         if (this.counter != null && this.counterSource != null && sameSource(next, this.counterSource))
         {
@@ -1086,8 +1155,13 @@ final class MaterialsPane extends Pane
             return;
         }
 
-        current.onClientTick(Minecraft.getInstance());
-        ++this.counterTicks;
+        // Опрос идёт каждый кадр, а счётчик рассчитан на тики: за один он перебирает до четверти миллиона клеток
+        if (now - this.counterTickedAt >= TICK_MS)
+        {
+            this.counterTickedAt = now;
+            current.onClientTick(Minecraft.getInstance());
+            ++this.counterTicks;
+        }
 
         // Строкам нужна схема из загрузки (замены, голограммы): ждём, пока загрузка файла дойдёт до конца
         if (job == null || ! this.jobApplied || job.stage() != MaterialsJob.Stage.DONE)
@@ -1113,6 +1187,18 @@ final class MaterialsPane extends Pane
         }
         else if (this.counterTicks > GIVE_UP_TICKS && ! current.isCounting())
         {
+            // Вся постройка выше «Считать до Y»: ответ — пустой список, а не файл целиком
+            if (allAboveLimit(matcher(this.source)))
+            {
+                if (! this.aboveLimit)
+                {
+                    this.aboveLimit = true;
+                    this.setRows(List.of(), true);
+                }
+
+                return;
+            }
+
             // Размещение есть, а считать нечего (схема пуста, мир не тот): как у неразмещённой — весь файл
             this.counterGaveUp = true;
             this.counterGaveUpAt = now;
@@ -1124,6 +1210,7 @@ final class MaterialsPane extends Pane
 
     private void setRows(List<MaterialRow> rows, boolean verified)
     {
+        this.aboveLimit &= verified && rows.isEmpty();
         this.rawRows = rows;
         this.rawVerified = verified;
         this.rawSet = true;
@@ -1133,15 +1220,19 @@ final class MaterialsPane extends Pane
 
         if (this.party != null)
         {
-            rows = this.party.rows(rows);
+            // Счёт по миру (размещение, список HUD) уже только клетки участника; файл схемы — делится здесь
+            rows = this.party.rows(rows, verified || this.source instanceof TableSource.Hud);
         }
 
         this.verifiedRows = verified;
         boolean byInventory = ! verified && this.byInventory();
         this.linesByInventory = this.byInventory();
         MaterialLine selected = this.table.selectedItem();
-        String selectedKey = this.selectAfter != null ? this.selectAfter : selected == null ? null : selected.key();
+        String afterKey = this.selectAfter;
+        String currentKey = selected == null ? null : selected.key();
+        boolean reveal = afterKey != null && this.selectAfterReveal;
         this.selectAfter = null;
+        this.selectAfterReveal = false;
         boolean hud = this.source instanceof TableSource.Hud;
 
         if (! hud && this.schematic != null)
@@ -1164,7 +1255,7 @@ final class MaterialsPane extends Pane
 
             if (state != null)
             {
-                state.replacedFrom().forEach(block -> from.add(ReplacementStates.name(block)));
+                byItem(state.replacedFrom()).forEach(blocks -> from.add(ReplacementStates.name(blocks.getFirst())));
                 state.layersOff().forEach(layer -> layers.add(layer + 1));
             }
 
@@ -1206,18 +1297,59 @@ final class MaterialsPane extends Pane
         this.lines = List.copyOf(built);
         this.applyFilter(false);
 
-        // Пересчёт: выбранная строка остаётся выбранной (объекты новые — ищем по ключу)
-        if (selectedKey != null)
+        // Пересчёт: выбранная строка остаётся выбранной (объекты новые — ищем по ключу). Прокрутку пересчёт не
+        // трогает: к строке список подводится только после замены и отката (reveal), иначе каждый пересчёт
+        // возвращал бы игрока к выбранной строке и листать список было бы нельзя
+        MaterialLine after = afterKey == null ? null : this.lineOf(afterKey);
+
+        if (after != null)
         {
-            for (MaterialLine line : this.table.body().items())
+            this.selectAfterMisses = 0;
+
+            if (reveal)
             {
-                if (line.key().equals(selectedKey))
-                {
-                    this.table.setSelected(line);
-                    break;
-                }
+                this.table.setSelected(after);
+            }
+            else
+            {
+                this.table.restoreSelected(after);
+            }
+
+            return;
+        }
+
+        // Строки после замены приходят из фоновой загрузки; пересчёт, успевший раньше, идёт ещё по старым —
+        // ключ ждёт своих строк (не дольше трёх пересчётов), а пока выбранной остаётся прежняя строка
+        if (afterKey != null && this.selectAfterMisses < 3)
+        {
+            ++this.selectAfterMisses;
+            this.selectAfter = afterKey;
+            this.selectAfterReveal = reveal;
+        }
+        else
+        {
+            this.selectAfterMisses = 0;
+        }
+
+        MaterialLine current = currentKey == null ? null : this.lineOf(currentKey);
+
+        if (current != null)
+        {
+            this.table.restoreSelected(current);
+        }
+    }
+
+    private @Nullable MaterialLine lineOf(String key)
+    {
+        for (MaterialLine line : this.table.body().items())
+        {
+            if (line.key().equals(key))
+            {
+                return line;
             }
         }
+
+        return null;
     }
 
     /**
@@ -1328,6 +1460,11 @@ final class MaterialsPane extends Pane
     {
         if (this.lines.isEmpty())
         {
+            if (this.aboveLimit)
+            {
+                return Tr.f("materials.empty.above", MaterialCutoff.limitY());
+            }
+
             return Tr.t(this.source instanceof TableSource.Hud ? "materials.empty.hud" : "materials.empty.schematic");
         }
 
@@ -1567,7 +1704,7 @@ final class MaterialsPane extends Pane
     {
         MaterialsJob current = this.job;
 
-        return this.counter != null && this.counterEntries == null
+        return this.counter != null && this.counterEntries == null && ! this.aboveLimit
                 && (current == null || current.stage() != MaterialsJob.Stage.FAILED);
     }
 
@@ -1596,7 +1733,32 @@ final class MaterialsPane extends Pane
 
         Block current = line.stack().getItem() instanceof BlockItem item ? item.getBlock() : null;
         BlockPicker.open(this.screen.layers, new BlockPicker.Request(line.stack(), line.name(), line.breakdownText(), current,
-                block -> this.replaceRow(line, block)));
+                this.variantsName(line), block -> this.replaceRow(line, block)));
+    }
+
+    /**
+     * Название предмета без данных, если строк с ним в таблице несколько (узоры флагов, головы, черепки, уровни
+     * света): замена и отключение берут блок целиком, всеми строками. Строка одна — {@code null}.
+     */
+    private @Nullable String variantsName(MaterialLine line)
+    {
+        net.minecraft.world.item.Item item = line.stack().getItem();
+        long rows = this.rawRows.stream().filter(row -> row.stack().getItem() == item).count();
+        return rows > 1 ? new ItemStack(item).getHoverName().getString() : null;
+    }
+
+    /** Исходные блоки по предметам: факел и настенный факел — одно название и один пункт меню. */
+    private static Collection<List<Block>> byItem(List<Block> blocks)
+    {
+        Map<Object, List<Block>> out = new LinkedHashMap<>();
+
+        for (Block block : blocks)
+        {
+            Object key = block.asItem() == Items.AIR ? block : block.asItem();
+            out.computeIfAbsent(key, ignored -> new ArrayList<>()).add(block);
+        }
+
+        return out.values();
     }
 
     private void replaceRow(MaterialLine line, Block target)
@@ -1618,6 +1780,7 @@ final class MaterialsPane extends Pane
 
         this.screen.toast(Tr.f("materials.replace.toast.done", line.name(), ReplacementStates.name(target)), Theme.GREEN);
         this.selectAfter = ItemKeys.of(new ItemStack(target.asItem()));
+        this.selectAfterReveal = true;
         this.refreshAfterEdit();
     }
 
@@ -1634,13 +1797,13 @@ final class MaterialsPane extends Pane
         this.revertDone(BlockReplacements.revert(current, line.stack().getItem()));
     }
 
-    private void revertOne(Block original)
+    private void revertBlocks(List<Block> originals)
     {
         LitematicaSchematic current = this.schematic;
 
         if (current != null)
         {
-            this.revertDone(BlockReplacements.revertOne(current, original));
+            this.revertDone(BlockReplacements.revertBlocks(current, originals));
         }
     }
 
@@ -1653,11 +1816,12 @@ final class MaterialsPane extends Pane
         }
 
         List<String> names = new ArrayList<>();
-        outcome.changed().forEach(block -> names.add(ReplacementStates.name(block)));
+        byItem(outcome.changed()).forEach(blocks -> names.add(ReplacementStates.name(blocks.getFirst())));
         this.screen.toast(Tr.f("materials.replace.toast.reverted", String.join(", ", names)), Theme.GREEN);
 
         Block first = outcome.changed().getFirst();
         this.selectAfter = ItemKeys.of(new ItemStack(first.asItem()));
+        this.selectAfterReveal = true;
         this.refreshAfterEdit();
     }
 
@@ -1831,7 +1995,9 @@ final class MaterialsPane extends Pane
             return;
         }
 
-        this.screen.toast(Tr.f("materials.reset_all.toast", Tr.num(outcome.changed().size())), Theme.GREEN);
+        // Отключены были только сущности — блоков в счёте ноль, число не пишем
+        this.screen.toast(outcome.changed().isEmpty() ? Tr.t("materials.reset_all.toast.entities")
+                : Tr.f("materials.reset_all.toast", Tr.num(outcome.changed().size())), Theme.GREEN);
         this.refreshAfterEdit();
     }
 
@@ -1968,7 +2134,8 @@ final class MaterialsPane extends Pane
         boolean partyHere = this.partySchematic() != null;
         this.partyButton.setEnabled(partyHere);
         this.partyButton.label(this.party != null ? Tr.f("materials.party.share", this.party.number()) : Tr.t("materials.party"));
-        this.partyButton.selected(this.party != null);
+        // Кнопка всегда цвета Party: идёт — ярко, пунктир бежит и дышит; не идёт — тускло, сплошной кромкой
+        this.partyButton.edge(this.party != null ? Theme.PARTY : Theme.PARTY_DIM, true).dashed(this.party != null).pulse(this.party != null);
         this.partyButton.tooltip(! partyHere ? Tr.t("materials.party.tip.off")
                 : this.party != null ? Tr.f("materials.party.tip.share", this.party.nick(), this.party.number(),
                         this.party.party().roster().size())
@@ -2023,8 +2190,17 @@ final class MaterialsPane extends Pane
         // Тесно: сначала встаёт «Сброс», «Изменённые» — если влезает целиком (обрезанный тумблер ничего не
         // говорит); скрытые не должны ловить клики старыми границами. Порядок слева направо: «Сброс»,
         // «Изменённые», «Только недостающее» — фильтры рядом
-        boolean showReset = reset && right - left - resetW - Ui.PAD_GROUP >= SEARCH_MIN;
-        boolean showChanged = showReset && right - left - resetW - changedW - Ui.PAD_GROUP * 2 >= SEARCH_MIN;
+        // «Изменённые» включены — их нельзя прятать, иначе фильтр не снять: «Сброс» тогда уступает им место
+        boolean both = right - left - resetW - changedW - Ui.PAD_GROUP * 2 >= SEARCH_MIN;
+        boolean showReset = reset && (both || ! onlyChanged) && right - left - resetW - Ui.PAD_GROUP >= SEARCH_MIN;
+        boolean showChanged = reset && (both || onlyChanged && right - left - changedW - Ui.PAD_GROUP >= SEARCH_MIN);
+
+        // Не влезли и одни — фильтр снимаем сами
+        if (reset && onlyChanged && ! showChanged)
+        {
+            onlyChanged = false;
+            this.applyFilter(true);
+        }
         this.resetAllButton.setVisible(showReset);
         this.resetAllButton.setBounds(0, 0, 0, 0);
         this.changedOnly.setVisible(showChanged);
@@ -2648,10 +2824,14 @@ final class MaterialsPane extends Pane
         List<ContextMenu.Item> items = new ArrayList<>();
         BlockReplacements.RowState state = this.rowState(line);
         String replace = Tr.t("materials.replace.menu");
+        // Замена и отключение берут блок целиком — со всеми строками этого предмета: сказать в подсказках
+        String variants = this.variantsName(line);
+        String warning = variants == null ? "" : "\n" + Tr.f("materials.replace.variants", variants);
 
         if (state.replaceable() && ! this.busy())
         {
-            items.add(ContextMenu.Item.of(replace, () -> this.openPicker(line)).withTooltip(Tr.t("materials.replace.cell.hint")));
+            items.add(ContextMenu.Item.of(replace, () -> this.openPicker(line))
+                    .withTooltip(Tr.t("materials.replace.cell.hint") + warning));
         }
         else
         {
@@ -2659,10 +2839,10 @@ final class MaterialsPane extends Pane
                     this.busy() ? Tr.t("materials.replace.why.busy") : state.reason(line.name())));
         }
 
-        for (Block original : state.replacedFrom())
+        for (List<Block> originals : byItem(state.replacedFrom()))
         {
-            items.add(ContextMenu.Item.of(Tr.f("materials.replace.menu.revert", ReplacementStates.name(original)),
-                    () -> this.revertOne(original)));
+            items.add(ContextMenu.Item.of(Tr.f("materials.replace.menu.revert", ReplacementStates.name(originals.getFirst())),
+                    () -> this.revertBlocks(originals)));
         }
 
         // Отключить блок: у воды, лавы и сущностей оно есть, хоть замены нет. В «Списке HUD» — во все схемы, без слоёв
@@ -2687,19 +2867,20 @@ final class MaterialsPane extends Pane
             }
 
             // Растение в горшке, вода в котле: клетка одна на два предмета — уйдёт целиком
-            if (! hud && ! water && BlockReplacements.sharesCells(this.schematic, line.stack().getItem()))
+            // У строки воды sharesCells верен только при котле с водой — он уйдёт вместе с ней
+            if (! hud && BlockReplacements.sharesCells(this.schematic, line.stack().getItem()))
             {
                 tip += "\n" + Tr.t("materials.disabled.menu.off.tip.shared");
             }
 
             Runnable action = hud ? () -> this.disableHud(line) : () -> this.disableRow(line);
-            items.add(ContextMenu.Item.of(off, action).withTooltip(tip));
+            items.add(ContextMenu.Item.of(off, action).withTooltip(tip + warning));
 
             if (! hud && ! entity)
             {
-                items.add(this.disableHereItem(line));
+                items.add(this.disableHereItem(line, warning));
                 items.add(ContextMenu.Item.of(Tr.t("materials.layer.menu"), () -> this.disableLayer(line))
-                        .withTooltip(Tr.t("materials.layer.menu.tip")));
+                        .withTooltip(Tr.t("materials.layer.menu.tip") + warning));
             }
         }
         else if (hud && ! state.disableable())
@@ -2763,7 +2944,7 @@ final class MaterialsPane extends Pane
      * «Отключить на текущем слое (N)» — в один щелчок, без окна: слой тот, что показывает список HUD (Litematica в
      * режиме «один слой»). Слоя нет или блока на нём нет — пункт серый с причиной.
      */
-    private ContextMenu.Item disableHereItem(MaterialLine line)
+    private ContextMenu.Item disableHereItem(MaterialLine line, String warning)
     {
         LitematicaSchematic current = this.schematic;
         int here = current == null ? 0 : LayerDisableDialog.currentLayer(current);
@@ -2781,7 +2962,7 @@ final class MaterialsPane extends Pane
         }
 
         return ContextMenu.Item.of(label, () -> this.applyDisableLayer(current, line, here - 1))
-                .withTooltip(Tr.t("materials.layer.menu.here.tip"));
+                .withTooltip(Tr.t("materials.layer.menu.here.tip") + warning);
     }
 
     private void find(MaterialLine line)
@@ -2799,6 +2980,7 @@ final class MaterialsPane extends Pane
             case IN_ENDER -> this.screen.toast(Tr.f("materials.toast.find_ender", line.name(), Tr.num(StorageFind.radius())),
                     Ui.C_WARN);
             case CLEARED -> this.screen.toast(Tr.t("materials.toast.find_off"), Ui.C_TEXT_3);
+            case ALL_CHESTS -> this.screen.toast(Tr.t("materials.toast.find_all_chests"), Ui.C_WARN);
             case NO_WORLD -> this.screen.toast(Tr.t("materials.find.no_world"), Ui.C_WARN);
         }
     }

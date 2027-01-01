@@ -2,16 +2,13 @@ package com.aell.layerlist.schematics.materials;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.ItemStackTemplate;
 import net.minecraft.world.item.component.ResolvableProfile;
 import net.minecraft.world.level.block.entity.BannerPatternLayers;
-import net.minecraft.world.level.block.entity.PotDecorations;
 
 /**
  * Строковый ключ строки материалов: id предмета и те же опознающие компоненты, по которым
@@ -44,12 +41,20 @@ public final class ItemKeys
             key.append("[patterns=").append(String.join(",", parts)).append(']');
         }
 
-        PotDecorations pot = stack.getOrDefault(DataComponents.POT_DECORATIONS, PotDecorations.EMPTY);
+        // Обычная ваза — без приписки, как её ни запиши (пустые стороны или «четыре кирпича»); у узорной сторона без
+        // черепка — кирпич. См. ItemData.sherds
+        List<net.minecraft.world.item.Item> sherds = com.aell.layerlist.easyplace.ItemData.sherds(stack);
 
-        if (! pot.equals(PotDecorations.EMPTY))
+        if (! com.aell.layerlist.easyplace.ItemData.plainPot(sherds))
         {
-            key.append("[sherds=").append(side(pot.back())).append(',').append(side(pot.left())).append(',')
-                    .append(side(pot.right())).append(',').append(side(pot.front())).append(']');
+            List<String> sides = new ArrayList<>(4);
+
+            for (net.minecraft.world.item.Item sherd : sherds)
+            {
+                sides.add(BuiltInRegistries.ITEM.getKey(sherd).toString());
+            }
+
+            key.append("[sherds=").append(String.join(",", sides)).append(']');
         }
 
         ResolvableProfile profile = stack.get(DataComponents.PROFILE);
@@ -70,10 +75,5 @@ public final class ItemKeys
         }
 
         return key.toString();
-    }
-
-    private static String side(Optional<ItemStackTemplate> side)
-    {
-        return side.map(template -> BuiltInRegistries.ITEM.getKey(template.item().value()).toString()).orElse("-");
     }
 }

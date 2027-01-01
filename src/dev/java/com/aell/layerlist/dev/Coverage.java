@@ -68,6 +68,14 @@ public final class Coverage
     {
         keepAlive = "1".equals(System.getenv("LL_COVERAGE_KEEP"));
 
+        // LL_NO_STRICT=1 — без строгой проверки отрисовки, как у игрока: malilib в dev включает IS_RUNNING_IN_IDE,
+        // а на этой проверке падает сам Iris с шейдерами (CenterDepthSampler). Нужно до загрузки FrontendGpuDevice.
+        if ("1".equals(System.getenv("LL_NO_STRICT")))
+        {
+            net.minecraft.SharedConstants.IS_RUNNING_IN_IDE = false;
+            CovOut.log("[COVERAGE] строгая проверка отрисовки выключена (IS_RUNNING_IN_IDE=false)");
+        }
+
         String modes = System.getenv("LL_COVERAGE");
 
         // LL_UI_VANILLA=0|1|2 — оформление на весь прогон (Aell UI / Vanilla / Vanilla+), для туров по окнам
@@ -156,6 +164,7 @@ public final class Coverage
                 case "wrongtoggle" -> JOBS.add(new WrongToggleTest());
                 case "listbobby" -> JOBS.add(new ListBobbyTest());
                 case "listperf" -> JOBS.add(new ListPerfTest());
+                case "tickcost" -> JOBS.add(new TickCostTest());
                 case "v", "invaim" -> JOBS.add(new InvAimTest());
                 case "finish" -> JOBS.add(new FinishTest());
                 case "zfverify" -> JOBS.add(new ZfVerifyTest());
@@ -173,6 +182,8 @@ public final class Coverage
                 case "entghost" -> JOBS.add(new EntityGhostShot());
                 case "cushion" -> JOBS.add(new CushionTest());
                 case "cushionstack" -> JOBS.add(new CushionStackTest());
+                case "entfar" -> JOBS.add(new EntityFarTest());
+                case "userfarm" -> JOBS.add(new UserFarmTest());
                 case "cushionxray" -> JOBS.add(new CushionStackTest(true));
                 case "refuse" -> JOBS.add(new RefuseTest());
                 case "toggles" -> JOBS.add(new ToggleKeysTest());
@@ -182,6 +193,7 @@ public final class Coverage
                 case "verifyfix" -> JOBS.add(new VerifyFixTest());
                 case "glow" -> JOBS.add(new GlowShot());
                 case "dig" -> JOBS.add(new DigGuardTest());
+                case "digclear" -> JOBS.add(new DigClearTest());
                 case "zfviews" -> JOBS.add(new ZfViewsTest());
                 case "zftab" -> JOBS.add(new ZfTabShot());
                 case "selworld" -> JOBS.add(new SelWorldTest());
@@ -193,15 +205,27 @@ public final class Coverage
                 case "y", "click" -> JOBS.add(new TransferClickTest());
                 case "transferclose" -> JOBS.add(new TransferCloseTest());
                 case "nestedsearch" -> JOBS.add(new NestedSearchTest());
+                case "nestedinv" -> JOBS.add(new NestedInvTest());
                 case "chosen" -> JOBS.add(new ChosenChestsTest());
                 case "stockhud" -> JOBS.add(new StockHudTest());
+                case "havecolor" -> JOBS.add(new HaveColorTest());
                 case "issues" -> JOBS.add(new IssuesTest());
                 case "exportstock" -> JOBS.add(new ExportStockTest());
                 case "invmissing" -> JOBS.add(new InvMissingTest());
                 case "party" -> JOBS.add(new PartyTest());
+                case "partyghosts" -> JOBS.add(new PartyGhostsTest());
+                case "partycushion" -> JOBS.add(new PartyCushionTest());
+                case "potflag" -> JOBS.add(new PotFlagTest());
+                case "epfwarn" -> JOBS.add(new EpfWarnTest());
                 case "countformat" -> JOBS.add(new CountFormatTest());
                 case "escguard" -> JOBS.add(new EscGuardTest());
                 case "snow" -> JOBS.add(new SnowTest());
+                case "noair" -> JOBS.add(new NoAirTest());
+                case "icewater" -> JOBS.add(new IceWaterTest());
+                case "epfix" -> JOBS.add(new EngineFixesTest());
+                case "ghostmesh" -> JOBS.add(new GhostMeshTest());
+                case "ghostbench" -> JOBS.add(new GhostBench());
+                case "settings" -> JOBS.add(new SettingsReview());
                 case "bannertake" -> JOBS.add(new BannerTakeTest());
                 case "mobs" -> JOBS.add(new MobsTest());
                 case "portals" -> JOBS.add(new PortalsTest());

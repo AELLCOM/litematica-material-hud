@@ -1,7 +1,11 @@
 package com.aell.layerlist.core;
 
+import fi.dy.masa.litematica.config.Configs;
 import fi.dy.masa.litematica.materials.MaterialListEntry;
 import fi.dy.masa.litematica.materials.MaterialListUtils;
+import fi.dy.masa.malilib.registry.Registry;
+import fi.dy.masa.malilib.util.data.ItemType;
+import fi.dy.masa.malilib.util.nbt.NbtInventory;
 import it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
@@ -9,8 +13,11 @@ import java.lang.invoke.MethodType;
 import java.util.List;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
+import net.minecraft.world.Container;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.level.block.state.BlockState;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * {@link MaterialListUtils#getMaterialList} без привязки к версии Litematica.
@@ -73,6 +80,52 @@ final class MaterialListCompat
         catch (Throwable t)
         {
             throw new IllegalStateException(t);
+        }
+    }
+
+    /**
+     * «Есть с собой» каждой строки — заново по инвентарю, по виду предмета. Числам Litematica верить нельзя: с 0.30.1
+     * она кладёт инвентарь в карту вместе с компонентами предмета, а строки блоков ищет в ней без них — ключи не
+     * сходятся, и у каждой строки «есть 0» (22.12.2026: в HUD все числа красные, хотя предметов хватает). Её же
+     * {@code updateAvailableCounts} там сверяет и компоненты: переименованный блок — «нет», перенос берёт лишний.
+     *
+     * <p>Что входит в счёт, решает по-прежнему Litematica ({@code getInventoryItemCounts}): содержимое шалкеров и
+     * мешков, а с её настройкой — и эндер-сундук. Сводим её же карту по предмету — от правил сверки счёт не зависит.
+     */
+    static void recountAvailable(List<MaterialListEntry> list, @Nullable Player player)
+    {
+        if (player == null)
+        {
+            return;
+        }
+
+        Object2IntOpenHashMap<Item> have = new Object2IntOpenHashMap<>();
+        addByItem(have, player.getInventory());
+
+        if (Configs.Generic.MATERIAL_LIST_COUNT_ENDER_CACHE.getBooleanValue())
+        {
+            NbtInventory ender = Registry.ENTITY_DATA_REGISTRY.chestTracker().getEnderCache();
+            addByItem(have, ender == null ? null : ender.toInventory(27));
+        }
+
+        for (MaterialListEntry entry : list)
+        {
+            entry.setCountAvailable(have.getInt(entry.getStack().getItem()));
+        }
+    }
+
+    private static void addByItem(Object2IntOpenHashMap<Item> have, @Nullable Container inventory)
+    {
+        if (inventory == null)
+        {
+            return;
+        }
+
+        Object2IntOpenHashMap<ItemType> counts = MaterialListUtils.getInventoryItemCounts(inventory);
+
+        for (ItemType type : counts.keySet())
+        {
+            have.addTo(type.getStack().getItem(), counts.getInt(type));
         }
     }
 }

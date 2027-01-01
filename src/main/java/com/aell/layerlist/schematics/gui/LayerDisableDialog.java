@@ -16,6 +16,7 @@ import com.aell.layerlist.ui.kit.Widget;
 import fi.dy.masa.litematica.data.DataManager;
 import fi.dy.masa.litematica.schematic.LitematicaSchematic;
 import fi.dy.masa.litematica.schematic.placement.SchematicPlacement;
+import fi.dy.masa.litematica.schematic.placement.SchematicPlacementManager;
 import fi.dy.masa.malilib.render.GuiContext;
 import fi.dy.masa.malilib.util.LayerMode;
 import fi.dy.masa.malilib.util.position.LayerRange;
@@ -100,8 +101,8 @@ final class LayerDisableDialog
 
     /**
      * Слой, на котором игрок строит, в номерах схемы (1 — нижний); неизвестен — 0. Сначала Litematica «один слой» по
-     * высоте (его и показывает список HUD), иначе — слой последнего поставленного блока, если он лёг в размещение
-     * этой схемы ({@link BuildSpot}).
+     * высоте (его и показывает список HUD) — у выбранного размещения, а без него, если копии схемы не спорят. Иначе —
+     * слой последнего поставленного блока, если он лёг в размещение этой схемы ({@link BuildSpot}).
      */
     static int currentLayer(LitematicaSchematic schematic)
     {
@@ -110,25 +111,44 @@ final class LayerDisableDialog
             int count = BlockReplacements.layerCount(schematic);
             int base = BlockReplacements.layerBase(schematic);
             LayerRange range = DataManager.getRenderLayerRange();
-            Integer origin = originY(schematic);
+            SchematicPlacementManager manager = DataManager.getSchematicPlacementManager();
+            BlockPos spot = BuildSpot.last();
 
-            if (origin != null && range.getLayerMode() == LayerMode.SINGLE_LAYER && range.getAxis() == Direction.Axis.Y)
+            if (range.getLayerMode() == LayerMode.SINGLE_LAYER && range.getAxis() == Direction.Axis.Y)
             {
-                int layer = range.getLayerSingle() - origin - base + 1;
+                int only = 0;
+                boolean several = false;
 
-                if (layer >= 1 && layer <= count)
+                // Схема может стоять в мире не раз и на разной высоте: один и тот же слой мира у копий — разные слои схемы
+                for (SchematicPlacement placement : manager.getAllPlacementsOfSchematic(schematic))
                 {
-                    return layer;
+                    int layer = range.getLayerSingle() - placement.getOrigin().getY() - base + 1;
+
+                    if (! placement.isEnabled() || layer < 1 || layer > count)
+                    {
+                        continue;
+                    }
+
+                    if (placement == manager.getSelectedSchematicPlacement())
+                    {
+                        return layer;
+                    }
+
+                    several |= only != 0 && only != layer;
+                    only = layer;
+                }
+
+                if (only != 0 && ! several)
+                {
+                    return only;
                 }
             }
 
-            BlockPos spot = BuildSpot.last();
-
             if (spot != null)
             {
-                for (SchematicPlacement placement : DataManager.getSchematicPlacementManager().getAllPlacementsOfSchematic(schematic))
+                for (SchematicPlacement placement : manager.getAllPlacementsOfSchematic(schematic))
                 {
-                    if (inside(placement, spot))
+                    if (placement.isEnabled() && inside(placement, spot))
                     {
                         int layer = spot.getY() - placement.getOrigin().getY() - base + 1;
 
@@ -169,22 +189,33 @@ final class LayerDisableDialog
         return false;
     }
 
-    /** Y начала первого размещения схемы; не размещена — {@code null}. */
+    /** Y начала размещения, по которому подписываем мировую высоту: выбранное, иначе включённое; не размещена — {@code null}. */
     private static @Nullable Integer originY(LitematicaSchematic schematic)
     {
         try
         {
-            for (SchematicPlacement placement : DataManager.getSchematicPlacementManager().getAllPlacementsOfSchematic(schematic))
+            SchematicPlacementManager manager = DataManager.getSchematicPlacementManager();
+            SchematicPlacement best = null;
+
+            for (SchematicPlacement placement : manager.getAllPlacementsOfSchematic(schematic))
             {
-                return placement.getOrigin().getY();
+                if (placement == manager.getSelectedSchematicPlacement())
+                {
+                    return placement.getOrigin().getY();
+                }
+
+                if (best == null || ! best.isEnabled() && placement.isEnabled())
+                {
+                    best = placement;
+                }
             }
+
+            return best == null ? null : best.getOrigin().getY();
         }
         catch (RuntimeException | LinkageError e)
         {
             return null;
         }
-
-        return null;
     }
 
     /** Поле номера слоя и ползунок в одну строку, синхронно. */

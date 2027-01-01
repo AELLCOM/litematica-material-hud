@@ -63,7 +63,8 @@ final class RawMaterials
             "magma_cream", "feather", "egg", "rabbit_hide", "phantom_membrane", "snowball", "pointed_dripstone",
             "andesite", "granite", "diorite", "stone", "deepslate", "coarse_dirt", "tuff", "calcite", "blackstone",
             "basalt", "netherrack", "end_stone", "sand", "red_sand", "gravel", "dirt", "mud", "moss_block",
-            "pale_moss_block", "cobblestone", "cobbled_deepslate", "soul_sand", "soul_soil", "ice", "snow_block");
+            "pale_moss_block", "cobblestone", "cobbled_deepslate", "soul_sand", "soul_soil", "ice", "snow_block",
+            "sulfur", "magma_block");
     private static final List<String> MINED_SUFFIXES = List.of("_ingot", "_dye", "_wool");
 
     // Из равноценных путей реже выбираем эти ресурсы (лоза и древесный уголь — неудобный сбор)
@@ -524,7 +525,8 @@ final class RawMaterials
 
         private static boolean isLog(String id)
         {
-            return id.equals(ANY_LOG) || id.endsWith("_log") || id.endsWith("_stem");
+            // Грибная ножка — не дерево, хоть и «_stem»
+            return id.equals(ANY_LOG) || id.endsWith("_log") || id.endsWith("_stem") && ! id.equals("mushroom_stem");
         }
 
         private static int maxStackOf(String id)

@@ -99,6 +99,15 @@ public final class ShelfSwap
             return false;
         }
 
+        ItemStack missing = player.hasInfiniteMaterials() ? null : missing(inventory, window);
+
+        // Без полного набора обмена не будет — и хотбар игрока не разбираем
+        if (missing != null)
+        {
+            AutoPlaceState.countMissingItem(pos, missing);
+            return false;
+        }
+
         // 0. Рука — вне окна. Опустевший слот в руке автопополнение (Inventory Profiles Next и подобные) тут же заполняет
         //    той же вещью, и окно не складывалось никогда (14.10.2026). Окно меньше хотбара — рука уходит на слот левее
         //    окна; окно во весь хотбар — на слот, где полке нужен предмет: его шаг 1 кладёт, не опустошая руку.
@@ -131,7 +140,13 @@ public final class ShelfSwap
 
             if (player.hasInfiniteMaterials())
             {
-                setCreative(mc, player, hotbar, want.isEmpty() ? ItemStack.EMPTY : want.copy());
+                if (! Hands.stash(mc, player, hotbar))
+                {
+                    EpDebug.say("полка " + EpDebug.at(pos) + ": в инвентаре нет места, чтобы освободить хотбар");
+                    return false;
+                }
+
+                Hands.putCreative(mc, player, hotbar, want.isEmpty() ? ItemStack.EMPTY : want.copy());
                 EpDebug.say("полка " + EpDebug.at(pos) + ": слот хотбара " + (hotbar + 1) + " — творческий режим");
                 return true;
             }
@@ -204,7 +219,7 @@ public final class ShelfSwap
 
             if (player.hasInfiniteMaterials())
             {
-                setCreative(mc, player, hotbar, want.copy());
+                Hands.putCreative(mc, player, hotbar, want.copy());
                 return true;
             }
 
@@ -284,17 +299,14 @@ public final class ShelfSwap
 
         if (player.hasInfiniteMaterials())
         {
-            int open = com.aell.layerlist.core.HotbarLocks.target(inventory);
+            return Hands.give(mc, player, want.copy());
+        }
 
-            if (open < 0)
-            {
-                EpDebug.say("полка " + EpDebug.at(pos) + ": все ячейки хотбара заперты");
-                return false;
-            }
-
-            inventory.setSelectedSlot(open);
-            setCreative(mc, player, open, want.copy());
-            return true;
+        // Нужного нет вовсе — хотбар ради него не разбираем
+        if (source(inventory, want, 9) < 0)
+        {
+            AutoPlaceState.countMissingItem(pos, want);
+            return false;
         }
 
         int empty = -1;
@@ -506,6 +518,37 @@ public final class ShelfSwap
         return -1;
     }
 
+    /**
+     * Чего не хватает на весь набор (считаем весь инвентарь вместе с хотбаром), или {@code null} — хватает. На каждый
+     * слот полки нужна целая стопка: собирать её из остатков мод не умеет.
+     */
+    private static @Nullable ItemStack missing(Inventory inventory, ItemStack[] window)
+    {
+        for (ItemStack want : window)
+        {
+            int need = 0;
+            int have = 0;
+
+            for (ItemStack other : window)
+            {
+                need += ! want.isEmpty() && ItemStack.isSameItemSameComponents(other, want) ? other.getCount() : 0;
+            }
+
+            for (int slot = 0; slot < 36; ++slot)
+            {
+                have += need > 0 && ! com.aell.layerlist.core.HotbarLocks.locked(slot)
+                        && ItemStack.isSameItemSameComponents(inventory.getItem(slot), want) ? inventory.getItem(slot).getCount() : 0;
+            }
+
+            if (have < need || (need > 0 && source(inventory, want, 9) < 0))
+            {
+                return want;
+            }
+        }
+
+        return null;
+    }
+
     /** Где взять нужный предмет: любая ячейка вне окна, кроме запертых. */
     private static int source(Inventory inventory, ItemStack want, int windowStart)
     {
@@ -541,12 +584,6 @@ public final class ShelfSwap
         {
             InventorySync.ownSwap(false);
         }
-    }
-
-    private static void setCreative(Minecraft mc, LocalPlayer player, int hotbar, ItemStack stack)
-    {
-        player.getInventory().setItem(hotbar, stack);
-        mc.gameMode.handleCreativeModeItemAdd(stack, MENU_HOTBAR + hotbar);
     }
 
     private static @Nullable Level schematicWorld()

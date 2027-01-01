@@ -697,7 +697,8 @@ final class PreviewPane extends Pane
                     return true;
                 }
 
-                if (key.key() == com.mojang.blaze3d.platform.InputConstants.KEY_RETURN)
+                if (key.key() == com.mojang.blaze3d.platform.InputConstants.KEY_RETURN
+                        || key.key() == com.mojang.blaze3d.platform.InputConstants.KEY_NUMPADENTER)
                 {
                     f.setFocused(false);
                     this.applyZones();

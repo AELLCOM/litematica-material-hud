@@ -15,7 +15,6 @@ import net.minecraft.core.Direction;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.level.block.ShulkerBoxBlock;
-import fi.dy.masa.malilib.util.InventoryUtils;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.block.MultifaceBlock;
@@ -82,9 +81,20 @@ public final class PlacementGuard
             return Decision.PASS;
         }
 
+        // Дверь, рычаг, повторитель с блоком в руке: игрок ими пользуется, а не строит. Только по свежему нажатию — при
+        // зажатой со стройки кнопке прицел, скользнувший по рычагу, переключать его не должен
+        if (! AutoPlaceState.inHandler() && ! player.isShiftKeyDown() && ContainerClick.freshPress()
+                && rawHit.getClass() == BlockHitResult.class
+                && Interactive.handOperated(level.getBlockState(rawHit.getBlockPos())))
+        {
+            return Decision.PASS;
+        }
+
         // Предмет только что переложен в руку (обмен Litematica, автопополнение…), а сервер ещё не ответил:
         // клик сейчас ушёл бы с рукой, которую сервер видит иначе, — так вставал не тот блок
-        if (InventorySync.placeTooSoon())
+        // Ручной клик вдали от схемы не держим: повторить его некому
+        if (InventorySync.placeTooSoon() && (AutoPlaceState.inHandler() || SchematicTarget.insideSchematic(rawHit.getBlockPos())
+                || SchematicTarget.insideSchematic(rawHit.getBlockPos().relative(rawHit.getDirection()))))
         {
             ++InventorySync.placeWaits;
             EpDebug.say("клик ждёт: сервер ещё не подтвердил перекладку предметов (" + InventorySync.settleMs() + " мс)");
@@ -118,6 +128,10 @@ public final class PlacementGuard
 
         Decision decision = decideBlock(level, schematicWorld, player, hand, stack, hit);
 
+        // «Не ставить блоки в воздух»: клик по пустой клетке переводим на грань соседнего блока либо гасим.
+        // До приседа: опорой может оказаться сундук или дверь, и присед навешивается уже на новый клик
+        decision = NoAirPlace.ground(level, schematicWorld, player, hand, stack, hit, decision);
+
         // Полка, сундук, воронка и прочее, что «съедает» правый клик: без приседа наш клик
         // не поставит блок, а наполнит полку или откроет экран. Присед навешиваем В КОНЦЕ,
         // поверх позы решателя, — раньше этим занимался protectShelf, но он перехватывал
@@ -125,21 +139,53 @@ public final class PlacementGuard
         // и лезли друг на друга.
         decision = sneakIfEaten(level, player, stack, hit, clean, decision);
 
-        // Клик прошёл бы как есть, но точку попадания мы чистили — подменяем её и при PASS
-        if (decision instanceof Decision.Pass && clean != null)
+        return finish(level, schematicWorld, player, hand, stack, hit, clean, decision);
+    }
+
+    /**
+     * Последний шаг: очищенная точка — и тем кликам, которые уходят как есть, а клетка под клик Easy Place — всегда с
+     * отметкой. Без отметки простые блоки (камень, доски, бетон) шли мимо счёта отказов: чужую территорию мод долбил,
+     * сколько ни держи клавишу, хотя «Бросать клетку после отказов сервера» включено.
+     */
+    private static Decision finish(ClientLevel level, WorldSchematic schematicWorld, LocalPlayer player, InteractionHand hand,
+            ItemStack stack, BlockHitResult hit, @Nullable BlockHitResult clean, Decision decision)
+    {
+        Decision.Click click = decision instanceof Decision.Click c ? c : null;
+
+        if (click == null && ! (decision instanceof Decision.Pass))
         {
-            return new Decision.Click(clean, null, null, null);
+            return decision;
         }
 
-        return decision;
+        BlockHitResult used = click != null && click.hit() != null ? click.hit() : clean;
+        BlockPos markPos = click == null ? null : click.markPos();
+        BlockState markState = click == null ? null : click.markState();
+
+        if (markPos == null && AutoPlaceState.inHandler() && stack.getItem() instanceof BlockItem)
+        {
+            BlockPos target = new BlockPlaceContext(player, hand, stack, used == null ? hit : used).getClickedPos();
+
+            // Занятую игроком или мобом клетку сервер не даст, пока они там: это не отказ, счёт ему не ведём
+            if (! schematicWorld.getBlockState(target).isAir() && level.getBlockState(target).canBeReplaced()
+                    && level.isUnobstructed(((BlockItem) stack.getItem()).getBlock().defaultBlockState(), target,
+                            net.minecraft.world.phys.shapes.CollisionContext.placementContext(player)))
+            {
+                markPos = target;
+                markState = level.getBlockState(target);
+            }
+        }
+
+        return used == null && markPos == null && click == null
+                ? decision
+                : new Decision.Click(used, click == null ? null : click.pose(), markPos, markState);
     }
 
     /** Шалкер с предметами внутри — переносной склад игрока. */
     static boolean filledShulker(ItemStack stack)
     {
         return stack.getItem() instanceof BlockItem blockItem
-                && blockItem.getBlock() instanceof ShulkerBoxBlock
-                && InventoryUtils.shulkerBoxHasItems(stack);
+                && blockItem.getBlock() instanceof net.minecraft.world.level.block.ShulkerBoxBlock
+                && ItemData.filled(stack);
     }
 
     private static Decision decideBlock(ClientLevel level, WorldSchematic schematicWorld,
@@ -153,14 +199,16 @@ public final class PlacementGuard
         }
 
         BlockPos target = new BlockPlaceContext(player, hand, stack, hit).getClickedPos();
-        BlockState schematic = schematicWorld.getBlockState(target);
+        // Вазе без узора поворот безразличен: стоящая ваза — уже «как в схеме», как бы она ни была повёрнута
+        BlockState schematic = ItemData.potFacingOf(schematicWorld.getBlockState(target), level.getBlockState(target),
+                ItemData.potAnyFacing(schematicWorld, target, schematicWorld.getBlockState(target)));
 
         // Заполненный шалкер — это склад игрока, который он принёс к стройке, а не блок
         // схемы: его ставят рядом, чтобы брать материалы. «Только по схеме» и остальные
         // отказы его не касаются — ручной клик проходит как есть, где бы игрок ни стоял.
-        // Только ручной: автоклик Litematica с шалкером в руке значит, что схема просит
+        // Только ручной: клик самой Easy Place с шалкером в руке значит, что схема просит
         // именно шалкер, и туда полный ставить нельзя.
-        if (! AutoPlaceState.ourClick() && filledShulker(stack))
+        if (! AutoPlaceState.inHandler() && filledShulker(stack))
         {
             EpDebug.say("клик " + EpDebug.at(target) + ": заполненный шалкер, ставим без проверок");
             return Decision.PASS;
@@ -227,9 +275,13 @@ public final class PlacementGuard
             // Отменяем только СВОЙ клик — тот, что идёт из обработчика Litematica. Окна
             // isAutomated для этого мало: оно истинно ещё секунду после установки, а клавиша
             // активации по умолчанию — правая кнопка мыши, так что под отмену попали бы
-            // обычные ручные установки (леса, факелы, лестницы).
+            // обычные ручные установки (леса, факелы, лестницы). По той же причине клик мимо
+            // обработчика гасим только у самой схемы: с Easy Place на правой кнопке «своим»
+            // считается любой клик, и вдали от стройки игрок не мог поставить ни одного блока.
             if (AutoPlaceState.ourClick() && stack.getItem() instanceof BlockItem
-                    && ! target.equals(hit.getBlockPos()))
+                    && ! target.equals(hit.getBlockPos())
+                    && (AutoPlaceState.inHandler() || SchematicTarget.insideSchematic(target)
+                            || SchematicTarget.insideSchematic(hit.getBlockPos())))
             {
                 EpDebug.say("отмена " + EpDebug.at(target) + ": клик по занятой клетке "
                         + EpDebug.at(hit.getBlockPos()) + " съехал бы за грань "
@@ -250,6 +302,21 @@ public final class PlacementGuard
             }
 
             return Decision.PASS;
+        }
+
+        // «Лёд вместо воды»: лёд — заготовка под воду, сверять его с блоком схемы и подбирать под него позу незачем
+        if (IceWater.clicking())
+        {
+            if (! IceWater.placing(target) || AutoPlaceState.refused(target) || Pacing.tooSoon())
+            {
+                EpDebug.say("отмена " + EpDebug.at(target) + ": лёд лёг бы не в ту клетку или не вовремя");
+
+                return Decision.CANCEL;
+            }
+
+            Pacing.mark();
+
+            return markOnly(target, level.getBlockState(target));
         }
 
         // «Только по схеме»: в руке блок, который в этой клетке не даст блок схемы
@@ -368,7 +435,7 @@ public final class PlacementGuard
 
         if (BlockFamilies.isMultiface(schematic))
         {
-            return decideMultiface(level, target, schematic, world);
+            return decideMultiface(level, player, hand, stack, hit, target, schematic, world);
         }
 
         Decision counted = decideCount(target, schematic, world);
@@ -387,6 +454,13 @@ public final class PlacementGuard
             return solved;
         }
 
+        Decision slab = decideSlab(player, stack, target, schematic, world, hit);
+
+        if (slab != null)
+        {
+            return slab;
+        }
+
         Decision attached = decideFaceAttached(stack, schematic, world, hit);
 
         if (attached instanceof Decision.Pass)
@@ -398,6 +472,36 @@ public final class PlacementGuard
     }
 
     /**
+     * Половину плиты задаёт точка клика. С протоколом «None» Litematica берёт её с пола под клеткой (или с потолка над
+     * ней), и верхняя плита над полом вставала нижней. Точку переносим на нужную половину той же клетки.
+     */
+    private static @Nullable Decision decideSlab(LocalPlayer player, ItemStack stack, BlockPos target, BlockState schematic,
+            BlockState world, BlockHitResult hit)
+    {
+        if (! (schematic.getBlock() instanceof net.minecraft.world.level.block.SlabBlock)
+                || schematic.getValue(net.minecraft.world.level.block.SlabBlock.TYPE) == net.minecraft.world.level.block.state.properties.SlabType.DOUBLE
+                || ! stack.is(schematic.getBlock().asItem()) || ! world.canBeReplaced())
+        {
+            return null;
+        }
+
+        boolean top = schematic.getValue(net.minecraft.world.level.block.SlabBlock.TYPE) == net.minecraft.world.level.block.state.properties.SlabType.TOP;
+        Direction face = hit.getDirection();
+
+        // Так половину выбирает сама игра (SlabBlock.getStateForPlacement)
+        if (top == (face == Direction.DOWN || (face != Direction.UP && hit.getLocation().y - target.getY() > 0.5D)))
+        {
+            return null;
+        }
+
+        Direction side = player.getDirection().getOpposite();
+        Vec3 point = Vec3.atCenterOf(target).add(side.getStepX() * 0.5D, top ? 0.25D : -0.25D, side.getStepZ() * 0.5D);
+        EpDebug.say("плита " + EpDebug.at(target) + ": точку клика переношу на " + (top ? "верхнюю" : "нижнюю") + " половину");
+
+        return new Decision.Click(new BlockHitResult(point, side, target, false), null, target, world);
+    }
+
+    /**
      * Клик, который блок «съест» (полка наполнится предметом, сундук откроется), превращаем
      * в клик с приседом — тогда ваниль ставит блок. Угол берём тот, что посчитал решатель,
      * и только добавляем присед; своего угла не выдумываем.
@@ -406,6 +510,12 @@ public final class PlacementGuard
             BlockHitResult raw, @Nullable BlockHitResult clean, Decision decision)
     {
         if (player.isShiftKeyDown() || ! (stack.getItem() instanceof BlockItem))
+        {
+            return decision;
+        }
+
+        // Ручной клик сразу после стройки (Easy Place — на другой клавише): дверь и рычаг должны сработать
+        if (decision instanceof Decision.Pass && ! AutoPlaceState.ourClick())
         {
             return decision;
         }
@@ -463,6 +573,21 @@ public final class PlacementGuard
         }
 
         BlockPos clicked = hit.getBlockPos();
+
+        // «Не ставить блоки в воздух»: чужой клик по пустой клетке схемы гасим и переигрываем своим —
+        // обычный конвейер найдёт для него грань соседнего блока
+        if (NoAirPlace.on() && ! NoAirPlace.clickable(level, clicked)
+                && ! schematicWorld.getBlockState(clicked).isAir())
+        {
+            if (schematicWorld.getBlockState(clicked).getBlock().asItem() == stack.getItem())
+            {
+                DeferredPlace.schedule(clicked, hand);
+            }
+
+            EpDebug.say("отмена " + EpDebug.at(clicked) + ": чужой клик по пустой клетке («Не ставить блоки в воздух»)");
+
+            return Decision.CANCEL;
+        }
 
         if (! level.getBlockState(clicked).canBeReplaced()
                 || ! schematicWorld.getBlockState(clicked).isAir())
@@ -667,6 +792,12 @@ public final class PlacementGuard
             return true;
         }
 
+        // Прикреплённый стебель тыквы и арбуза сажают семенами
+        if (item.getBlock() == GrowingPlants.placeInstead(schematic).getBlock())
+        {
+            return true;
+        }
+
         // Клетку «тела» лозы ставит предмет головы. Если предмет колонны выяснить не
         // удалось (accessor не сработал) — страховка отпускает клик, а не съедает его.
         if (GrowingPlants.is(schematic))
@@ -745,7 +876,7 @@ public final class PlacementGuard
 
         if (BlockFamilies.isMultiface(schematic) && CountedProgress.stillGrowing(target))
         {
-            return decideMultiface(level, target, schematic, world);
+            return decideMultiface(level, player, hand, stack, hit, target, schematic, world);
         }
 
         if (stillCounting(schematic, world))
@@ -905,8 +1036,9 @@ public final class PlacementGuard
         // В руке может лежать необтёсанный аналог: клик подбирается под него, обтешем потом.
         // Половина двойного сундука без уже стоящего партнёра недостижима — целью становится
         // одиночный сундук нужного лица, пару доведёт установка второй половины.
-        BlockState schematic = DoubleChest.placeInstead(Stripping.placeInstead(wantedState, stack),
-                level, target);
+        // Стебель росянки ставится листом, прикреплённый стебель тыквы — обычным: дальше растение решает само.
+        BlockState schematic = DoubleChest.placeInstead(
+                Stripping.placeInstead(GrowingPlants.placeInstead(wantedState), stack), level, target);
 
         // Угловая ступень, записанная схемой «чужой» спиной: с её facing ваниль соберёт среди
         // соседей другую фигуру, а со второй записью угла — ту, что в схеме (Stairs)
@@ -946,7 +1078,15 @@ public final class PlacementGuard
 
         if (plan == null)
         {
-            if (LayerListConfigs.EP_SKIP_WRONG.getBooleanValue() && Controllable.orientable(schematic))
+            // «Не ставить блоки в воздух», клетка висит без соседей: это не «не нашлось позы» —
+            // причину скажет NoAirPlace.ground на выходе конвейера
+            if (NoAirPlace.on() && NoAirPlace.floating(level, target))
+            {
+                return null;
+            }
+
+            if (LayerListConfigs.EP_SKIP_WRONG.getBooleanValue() && Controllable.orientable(schematic)
+                    && ! ItemData.potAnyFacing(schematicWorld, target, schematic))
             {
                 // Отказ был молчаливым: ни отладки, ни сообщения. Для ориентируемых блоков
                 // (у бревна это AXIS) он же и самый частый, и снаружи неотличим от «мод сломался».
@@ -1056,6 +1196,17 @@ public final class PlacementGuard
             return null;
         }
 
+        // «Не ставить блоки в воздух»: клик — по грани самой опоры, а не по пустой клетке
+        if (NoAirPlace.on())
+        {
+            BlockPos anchor = target.relative(support);
+
+            return NoAirPlace.clickable(level, anchor)
+                    ? PlaceSolver.attempt(level, player, hand, stack, target, schematic,
+                            NoAirPlace.faceHit(level, anchor, support.getOpposite()), pose)
+                    : null;
+        }
+
         BlockHitResult hit = new BlockHitResult(FaceAttach.spot(target, support),
                 support.getOpposite(), target, false);
 
@@ -1064,7 +1215,9 @@ public final class PlacementGuard
 
     private static boolean plainGeometry()
     {
-        if (LayerListConfigs.EP_PLAIN_HITS.getBooleanValue())
+        // «Не ставить блоки в воздух»: точка протокола Easy Place живёт на клике по пустой клетке,
+        // которого с этой опцией не бывает, — остаётся честная геометрия
+        if (LayerListConfigs.EP_PLAIN_HITS.getBooleanValue() || NoAirPlace.on())
         {
             return true;
         }
@@ -1174,8 +1327,8 @@ public final class PlacementGuard
         return markOnly(pos, world);
     }
 
-    private static Decision decideMultiface(ClientLevel level, BlockPos pos, BlockState schematic,
-            BlockState world)
+    private static Decision decideMultiface(ClientLevel level, LocalPlayer player, InteractionHand hand, ItemStack stack,
+            BlockHitResult hit, BlockPos pos, BlockState schematic, BlockState world)
     {
         boolean sameBlock = world.is(schematic.getBlock());
 
@@ -1199,9 +1352,7 @@ public final class PlacementGuard
                 continue;
             }
 
-            BlockPos neighbour = pos.relative(direction);
-
-            if (! MultifaceBlock.canAttachTo(level, direction, neighbour, level.getBlockState(neighbour)))
+            if (! BlockFamilies.canAttach(level, pos, schematic, direction))
             {
                 continue;
             }
@@ -1210,12 +1361,62 @@ public final class PlacementGuard
             break;
         }
 
-        if (wanted == null)
+        // Лиана висит на лиане сверху, а ту сервер ещё не подтвердил — для него держаться не за что
+        if (wanted == null || (sprouts(schematic) && AutoPlaceState.isConfirmationPending(pos.above(),
+                level.getBlockState(pos.above()), LayerListConfigs.EP_CONFIRM_WINDOW.getIntegerValue())))
         {
             return Decision.CANCEL;
         }
 
+        if (! Pacing.mayTurn() && LayerListConfigs.EP_SKIP_WRONG.getBooleanValue()
+                && wrongFace(level, player, hand, stack, hit, schematic, world))
+        {
+            AutoPlaceState.countSkip(pos, "без поворота блок сел бы не на ту грань");
+
+            return Decision.CANCEL;
+        }
+
         return look(wanted, pos, world);
+    }
+
+    private static boolean sprouts(BlockState schematic)
+    {
+        return schematic.getBlock() instanceof net.minecraft.world.level.block.VineBlock;
+    }
+
+    /**
+     * «Не поворачивать игрока»: грань выбирает нынешний взгляд — ваниль берёт первую, за которую можно держаться.
+     * Истина — это была бы грань, которой в схеме нет.
+     */
+    private static boolean wrongFace(ClientLevel level, LocalPlayer player, InteractionHand hand, ItemStack stack,
+            BlockHitResult hit, BlockState schematic, BlockState world)
+    {
+        BlockState placed;
+
+        try
+        {
+            placed = SimPlaceContext.of(level, player, hand, stack, hit, LookSpoof.Pose.of(player)).placementState();
+        }
+        catch (RuntimeException | LinkageError e)
+        {
+            return false;
+        }
+
+        if (placed == null)
+        {
+            return false;
+        }
+
+        for (Direction direction : Direction.values())
+        {
+            if (MultifaceBlock.hasFace(placed, direction) && ! MultifaceBlock.hasFace(schematic, direction)
+                    && ! (world.is(placed.getBlock()) && MultifaceBlock.hasFace(world, direction)))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static boolean stillCounting(BlockState schematic, BlockState world)

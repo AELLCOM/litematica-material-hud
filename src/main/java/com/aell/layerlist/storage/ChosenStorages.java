@@ -133,6 +133,33 @@ public final class ChosenStorages
         }
     }
 
+    /** Отметки мира, записанные по его названию, — на ключ по папке ({@link StorageIndex#scope}). */
+    void adopt(String from, String to)
+    {
+        List<String> old = new ArrayList<>();
+
+        for (String scope : this.byScope.keySet())
+        {
+            if (StorageIndex.inWorld(scope, from))
+            {
+                old.add(scope);
+            }
+        }
+
+        if (old.isEmpty())
+        {
+            return;
+        }
+
+        for (String scope : old)
+        {
+            this.byScope.computeIfAbsent(to + scope.substring(from.length()), s -> new LinkedHashSet<>())
+                    .addAll(this.byScope.remove(scope));
+        }
+
+        this.changed();
+    }
+
     public boolean remove(String scope, BlockPos canonical)
     {
         Set<BlockPos> set = this.byScope.get(scope);

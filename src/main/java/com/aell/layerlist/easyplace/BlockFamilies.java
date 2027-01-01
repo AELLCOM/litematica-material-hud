@@ -56,6 +56,30 @@ public final class BlockFamilies
         return null;
     }
 
+    /**
+     * Этой грани есть за что держаться: сосед с её стороны, а боковой грани лианы — ещё и такая же грань лианы сверху.
+     * Свисающие плети держатся только так: стены за ними нет.
+     */
+    public static boolean canAttach(net.minecraft.world.level.Level level, net.minecraft.core.BlockPos pos, BlockState wanted,
+            Direction face)
+    {
+        net.minecraft.core.BlockPos neighbour = pos.relative(face);
+
+        if (MultifaceBlock.canAttachTo(level, face, neighbour, level.getBlockState(neighbour)))
+        {
+            return true;
+        }
+
+        if (! (wanted.getBlock() instanceof VineBlock) || face.getAxis() == Direction.Axis.Y)
+        {
+            return false;
+        }
+
+        BlockState above = level.getBlockState(pos.above());
+
+        return above.is(wanted.getBlock()) && MultifaceBlock.hasFace(above, face);
+    }
+
     public static boolean isMultiface(BlockState state)
     {
         return state.getBlock() instanceof MultifaceBlock || state.getBlock() instanceof VineBlock;

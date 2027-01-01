@@ -171,13 +171,13 @@ public final class Layers
     public boolean mouseDragged(MouseButtonEvent click, double dx, double dy)
     {
         Popup top = this.top();
-        return top != null && (top.mouseDragged(click, dx, dy) || top.modal());
+        return top != null && (top.mouseDragged(click, dx, dy) || this.blocking());
     }
 
     public boolean mouseReleased(MouseButtonEvent click)
     {
         Popup top = this.top();
-        return top != null && (top.mouseReleased(click) || top.modal());
+        return top != null && (top.mouseReleased(click) || this.blocking());
     }
 
     public boolean mouseScrolled(double mouseX, double mouseY, double amount)
@@ -198,7 +198,7 @@ public final class Layers
         if (! top.modal())
         {
             this.close(top);
-            return false;
+            return this.blocking();
         }
 
         return true;
@@ -224,13 +224,13 @@ public final class Layers
             return true;
         }
 
-        // Модальное окно глотает всё; меню пропускает прочие клавиши экрану
-        return top.modal();
+        // Модальное окно глотает всё — и когда поверх него раскрыт список; меню экрана прочие клавиши пропускает
+        return this.blocking();
     }
 
     public boolean charTyped(CharacterEvent event)
     {
         Popup top = this.top();
-        return top != null && (top.charTyped(event) || top.modal());
+        return top != null && (top.charTyped(event) || this.blocking());
     }
 }

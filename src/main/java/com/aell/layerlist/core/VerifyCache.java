@@ -4,8 +4,10 @@ import fi.dy.masa.malilib.util.StringUtils;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -144,9 +146,18 @@ public class VerifyCache
         {
             Path file = cacheFile(this.worldKey + this.fileSuffix);
             Files.createDirectories(file.getParent());
-            CompoundTag root = Files.exists(file)
-                    ? NbtIo.readCompressed(file, NbtAccounter.unlimitedHeap())
-                    : new CompoundTag();
+            CompoundTag root = new CompoundTag();
+
+            // Оборванный файл (игра упала во время записи) не должен запрещать запись навсегда — пишем заново
+            try
+            {
+                if (Files.exists(file))
+                {
+                    root = NbtIo.readCompressed(file, NbtAccounter.unlimitedHeap());
+                }
+            }
+            catch (Exception e) {}
+
             List<CompoundTag> others = new ArrayList<>();
 
             for (Tag tag : root.getListOrEmpty("entries"))
@@ -169,7 +180,18 @@ public class VerifyCache
 
             CompoundTag out = new CompoundTag();
             out.put("entries", next);
-            NbtIo.writeCompressed(out, file);
+            // Через временный файл: оборванная запись не портит прежний
+            Path tmp = file.resolveSibling(file.getFileName() + ".tmp");
+            NbtIo.writeCompressed(out, tmp);
+
+            try
+            {
+                Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            }
+            catch (AtomicMoveNotSupportedException e)
+            {
+                Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING);
+            }
         }
         catch (Exception e) {}
     }
@@ -289,7 +311,7 @@ public class VerifyCache
         return counts;
     }
 
-    private static String worldKey(Minecraft mc)
+    static String worldKey(Minecraft mc)
     {
         String name = StringUtils.getWorldOrServerNameOrDefault("world");
         String dimension = mc.level != null ? mc.level.dimension().identifier().toString() : "unknown";
@@ -297,7 +319,7 @@ public class VerifyCache
         return sanitize(name + "_" + dimension);
     }
 
-    private static Path cacheFile(String worldKey)
+    static Path cacheFile(String worldKey)
     {
         return FabricLoader.getInstance().getConfigDir()
                 .resolve("layerlist").resolve("verify-cache").resolve(worldKey + ".nbt");

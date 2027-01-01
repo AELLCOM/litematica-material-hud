@@ -36,7 +36,8 @@ import org.jetbrains.annotations.Nullable;
  * регионов. {@link #setPlacements} — участок из одного или нескольких размещений (API 6): снимок снимается с мира
  * схем Litematica по объединённому габариту, где размещения уже сложены с поворотами и отражениями; зоны — в блоках
  * мира от минимального угла габарита ({@link #worldMin}). Во втором режиме, если стоит Voxy, под голограммой
- * рисуется живой мир той же ортографической камерой ({@link #setWorldBackground}).
+ * рисуется живой мир той же ортографической камерой ({@link #setWorldBackground}). Снимок, в котором не хватило
+ * непрогруженных чанков, снимается заново, когда они прогрузятся.
  *
  * <p>Экран владельца зовёт {@link #render} каждый кадр и отдаёт мышь; уходя — {@link #close()} (видеопамять).
  * Щелчок без протяжки — {@link #clicked()} после {@link #mouseReleased}: зона под курсором.
@@ -49,6 +50,8 @@ public final class ZonePreview
     private static final long SNAPSHOT_BLOCKS_PER_FRAME = 1_500_000L;
     /** Камера стоит — новый кадр Voxy не чаще этого (подтянуть дочитанные LOD). */
     private static final long VOXY_IDLE_MS = 1500L;
+    /** Как часто проверять, не прогрузились ли чанки, которых не хватило снимку. */
+    private static final long RETAKE_CHECK_MS = 1000L;
     private static final float VOXY_NEAR = 0.05F;
 
     private final PreviewWidget widget = new PreviewWidget();
@@ -64,6 +67,9 @@ public final class ZonePreview
     // Режим участка (API 6)
     private @Nullable String placementsKey;
     private @Nullable WorldSnapshotJob job;
+    /** Готовый снимок участка: по нему видно, что пора переснять. */
+    private @Nullable WorldSnapshotJob taken;
+    private long takenCheckedAt;
     private @Nullable BlockPos worldMin;
     private int @Nullable [] worldSize;
     private boolean buildRequested;
@@ -124,6 +130,7 @@ public final class ZonePreview
             this.job = null;
         }
 
+        this.taken = null;
         this.placementsKey = null;
         this.worldMin = null;
         this.worldSize = null;
@@ -190,6 +197,7 @@ public final class ZonePreview
             this.job = null;
         }
 
+        this.taken = null;
         this.file = null;
         this.placementsKey = next;
         this.voxyKey = null;
@@ -205,16 +213,29 @@ public final class ZonePreview
 
         this.worldMin = new BlockPos(union[0], union[1], union[2]);
         this.worldSize = new int[] { union[3] - union[0] + 1, union[4] - union[1] + 1, union[5] - union[2] + 1 };
+        this.startSnapshot();
+    }
+
+    /** Снимать участок по габариту {@link #worldMin} + размер. */
+    private void startSnapshot()
+    {
+        BlockPos min = this.worldMin;
+        int[] size = this.worldSize;
+
+        if (min == null || size == null)
+        {
+            return;
+        }
 
         try
         {
-            this.job = new WorldSnapshotJob(union[0], union[1], union[2], union[3], union[4], union[5],
-                    SchematicLibrary.previewCells());
+            this.job = new WorldSnapshotJob(min.getX(), min.getY(), min.getZ(), min.getX() + size[0] - 1,
+                    min.getY() + size[1] - 1, min.getZ() + size[2] - 1, SchematicLibrary.previewCells());
         }
         catch (SchematicReadException e)
         {
             this.job = null;
-            this.widget.setSource(null, next);
+            this.widget.setSource(null, this.placementsKey);
         }
     }
 
@@ -311,19 +332,47 @@ public final class ZonePreview
     {
         WorldSnapshotJob current = this.job;
 
-        if (current == null || ! current.step(SNAPSHOT_BLOCKS_PER_FRAME))
+        if (current == null)
+        {
+            this.retakeIfLoaded();
+            return;
+        }
+
+        if (! current.step(SNAPSHOT_BLOCKS_PER_FRAME))
         {
             return;
         }
 
         this.job = null;
+        this.taken = current;
+        this.takenCheckedAt = Util.getMillis();
         VoxelSnapshot snapshot = current.result();
-        this.widget.setSource(snapshot, this.placementsKey);
+        this.widget.refreshSource(snapshot, this.placementsKey);
         this.widget.setBuildWorld(this.buildRequested && this.worldMin != null ? this.worldMin : null);
 
         if (this.layerCutBlocks >= 0)
         {
             this.setLayerCut(this.layerCutBlocks);
+        }
+    }
+
+    /** Прогрузились чанки, которых не было в снимке, — снять заново; прошлая модель на экране, пока снимается. */
+    private void retakeIfLoaded()
+    {
+        WorldSnapshotJob last = this.taken;
+        long now = Util.getMillis();
+
+        if (last == null || now - this.takenCheckedAt < RETAKE_CHECK_MS)
+        {
+            return;
+        }
+
+        this.takenCheckedAt = now;
+
+        if (last.moreLoaded())
+        {
+            this.taken = null;
+            this.startSnapshot();
         }
     }
 

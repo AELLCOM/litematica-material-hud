@@ -468,7 +468,8 @@ public final class Table<T> extends Widget
 
             int cx = column.layoutX;
             int cw = column.layoutW;
-            boolean overCell = Paint.hit(mouseX, mouseY, cx, y, cw, h);
+            // hovered — уже с учётом краёв таблицы: спрятанная под шапкой часть строки подсказок не даёт
+            boolean overCell = hovered && Paint.hit(mouseX, mouseY, cx, y, cw, h);
 
             if (column.cell != null)
             {

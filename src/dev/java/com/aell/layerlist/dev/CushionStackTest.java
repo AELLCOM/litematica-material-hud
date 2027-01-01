@@ -398,6 +398,10 @@ public final class CushionStackTest implements CovJob
                 shot(mc, "stack-ghost-close");
                 this.index = -1;
                 wait = 500L;
+                // Синяя подушка лежит в инвентаре, а не в хотбаре (06.12.2026: в творческом Easy Place брал такую в руку
+                // только у клиента, сервер кликал прежним предметом — на сундук вставал второй сундук вместо подушки)
+                server.execute(() -> command(server, "item replace entity @a inventory.4 with minecraft:blue_cushion"));
+                CovOut.log(T + "в инвентаре (не в хотбаре) лежит синяя подушка");
 
                 if (! this.wallOnly)
                 {

@@ -53,8 +53,10 @@ public final class SchematicTarget
             return true;
         }
 
-        BlockState wanted = schematic.getBlockState(pos);
         BlockState world = level.getBlockState(pos);
+        // Ваза без узора, повёрнутая не как в схеме, — готова: работы в такой клетке нет
+        BlockState wanted = ItemData.potFacingOf(schematic.getBlockState(pos), world,
+                ItemData.potAnyFacing(schematic, pos, schematic.getBlockState(pos)));
 
         if (wanted.isAir() || wanted == world || Stairs.sameShape(wanted, world)
                 || GrowingPlants.satisfies(wanted, world)

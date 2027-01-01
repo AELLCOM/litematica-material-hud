@@ -96,7 +96,7 @@ public final class DeferredPlace
 
         Entry next = QUEUE.peekFirst();
 
-        if (next == null || next.ticks < MIN_WAIT_TICKS || ForeignLookLock.armed())
+        if (next == null || next.ticks < MIN_WAIT_TICKS || ForeignLookLock.armed() || IceWater.busy())
         {
             return;
         }
@@ -111,7 +111,18 @@ public final class DeferredPlace
         BlockHitResult hit = new BlockHitResult(Vec3.atCenterOf(next.target), Direction.UP,
                 next.target, false);
 
-        mc.gameMode.useItemOn(player, next.hand, hit);
+        // Клик наш и обязан пройти конвейер целиком (грань соседнего блока, присед у сундука), даже если клавишу уже
+        // отпустили и окно «автоматического клика» к этому тику истекло
+        AutoPlaceState.enter();
+
+        try
+        {
+            mc.gameMode.useItemOn(player, next.hand, hit);
+        }
+        finally
+        {
+            AutoPlaceState.exit();
+        }
     }
 
     private static boolean stillWanted(Minecraft mc, LocalPlayer player, Entry entry)

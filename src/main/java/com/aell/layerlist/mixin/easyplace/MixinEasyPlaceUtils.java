@@ -6,6 +6,7 @@ import com.aell.layerlist.easyplace.ContainerClick;
 import com.aell.layerlist.easyplace.CountedProgress;
 import com.aell.layerlist.easyplace.EasyPlaceModule;
 import com.aell.layerlist.easyplace.EntityPlace;
+import com.aell.layerlist.easyplace.IceWater;
 import com.aell.layerlist.easyplace.SchematicTarget;
 import com.aell.layerlist.easyplace.SoilDig;
 import com.aell.layerlist.easyplace.StateRepair;
@@ -53,9 +54,11 @@ public abstract class MixinEasyPlaceUtils
 
         try
         {
-            // Голограмма сущности под прицелом (стойка, подушка, рамка…) — раньше блоков:
-            // трассировка Litematica сущностей схемы не видит вовсе
-            repaired = EntityPlace.run() || StateRepair.run() || SoilDig.run();
+            // Лёд под воду ломается — рука занята, остальное подождёт. Голограмма сущности под прицелом
+            // (стойка, подушка, рамка…) — раньше блоков: трассировка Litematica сущностей схемы не видит вовсе
+            repaired = IceWater.busy()
+                    || ! IceWater.finishing() && (EntityPlace.run() || StateRepair.run() || SoilDig.run())
+                    || IceWater.run();
         }
         catch (RuntimeException | LinkageError e)
         {
@@ -74,6 +77,13 @@ public abstract class MixinEasyPlaceUtils
     {
         AutoPlaceState.exit();
         com.aell.layerlist.easyplace.EpDebug.say("handleEasyPlace → " + cir.getReturnValue());
+    }
+
+    /** «Не ставить блоки в воздух»: пояснение «нет опоры» — после сообщения самой Litematica об отказе. */
+    @Inject(method = "handleEasyPlaceWithMessage", at = @At("RETURN"), require = 0)
+    private static void layerlist$explainNoAir(CallbackInfoReturnable<Boolean> cir)
+    {
+        com.aell.layerlist.easyplace.Notice.flush();
     }
 
     @Inject(method = "easyPlaceIsPositionCached", at = @At("RETURN"), cancellable = true, require = 0)

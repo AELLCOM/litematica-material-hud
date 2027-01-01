@@ -124,7 +124,7 @@ public final class WaterPlace
     {
         AutoPlaceState.markClicked(target, world);
 
-        return LookSpoof.announced(player, pose, () -> AutoPlaceState.ownClick(() ->
+        return PoseAhead.applied(player, pose, () -> AutoPlaceState.ownClick(() ->
         {
             InteractionResult result = mc.gameMode.useItem(player, hand);
             EpDebug.say("вода " + EpDebug.at(target) + ": use() → " + result);
@@ -198,7 +198,7 @@ public final class WaterPlace
         return level.getBlockState(cell).canBeReplaced() ? cell : cell.relative(hit.getDirection());
     }
 
-    private static boolean hits(ClientLevel level, LocalPlayer player, float yaw, float pitch,
+    static boolean hits(ClientLevel level, LocalPlayer player, float yaw, float pitch,
             BlockPos water)
     {
         BlockHitResult hit = pov(level, player, yaw, pitch);

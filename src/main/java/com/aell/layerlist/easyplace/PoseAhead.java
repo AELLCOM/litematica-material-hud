@@ -10,6 +10,7 @@ import net.minecraft.util.Util;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.FenceGateBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 import org.jetbrains.annotations.Nullable;
@@ -63,6 +64,19 @@ public final class PoseAhead
 
     /** Угол, уже уехавший ванильным пакетом движения. */
     private static @Nullable LookSpoof.Pose sent;
+
+    /**
+     * Подставленный угол, который сервер всё ещё считает взглядом игрока; {@code null} — сервер знает настоящий.
+     * Удержание могло уже кончиться ({@link #sent} пуст), а пакета с настоящим взглядом ещё не было: клик в этот
+     * промежуток сервер разобрал бы по старому углу.
+     */
+    private static @Nullable LookSpoof.Pose imposed;
+
+    /** Угол, который сервер узнал мимо пакета движения — из пакета «использовать предмет»; ваниль о нём не помнит. */
+    private static @Nullable LookSpoof.Pose learned;
+
+    /** Идёт наш клик ({@link #applied}): об угле после него заботится сам {@code applied}. */
+    private static boolean applying;
 
     private static int idle;
 
@@ -146,7 +160,8 @@ public final class PoseAhead
             return true;
         }
 
-        if (! enabled() || sameAim(LookSpoof.Pose.of(player), pose) || ready(pose))
+        // Настоящий взгляд — «тот самый» угол, только пока сервер не держит подставленный
+        if (! enabled() || ready(pose) || (imposed == null && sameAim(LookSpoof.Pose.of(player), pose)))
         {
             return false;
         }
@@ -238,17 +253,128 @@ public final class PoseAhead
     /**
      * Обёртка клика. Пока схема выключена или угол на сервер не уезжал, ведём себя как раньше;
      * иначе шлём разве что присед — он идёт отдельным пакетом ввода, а не движения.
+     *
+     * <p>Пока сервер держит подставленный угол, клику с другим углом (и с настоящим тоже) нужен свой пакет поворота,
+     * а после клика на сервер возвращается подставленный, а не настоящий: иначе ступень или печь сразу за поршнем
+     * вставала по чужому углу, а следующий поршень — по взгляду игрока.
      */
     public static <T> T applied(LocalPlayer player, LookSpoof.Pose pose, Supplier<T> body)
     {
-        if (holding() && ready(pose))
-        {
-            idle = 0;
+        LookSpoof.Pose known = imposed;
+        boolean outer = applying;
+        applying = true;
 
-            return LookSpoof.sneakOnly(player, pose, body);
+        try
+        {
+            if (known == null)
+            {
+                return LookSpoof.announced(player, pose, body);
+            }
+
+            if (sameAim(known, pose))
+            {
+                idle = 0;
+
+                return LookSpoof.sneakOnly(player, pose, body);
+            }
+
+            boolean keep = holding() && sent != null;
+            LookSpoof.Pose real = LookSpoof.Pose.of(player);
+            T result = LookSpoof.announced(player, pose, known, keep ? known : real, body);
+
+            if (keep)
+            {
+                // Угол вернулся на сервер только что: клик, который разбирают по голове, снова ждёт тик
+                sentTick = player.tickCount;
+                sentAt = Util.getMillis();
+            }
+            else
+            {
+                imposed = null;
+                learned = real;
+            }
+
+            return result;
+        }
+        finally
+        {
+            applying = outer;
+        }
+    }
+
+    /**
+     * Клик игрока или Easy Place, который прошёл бы как есть, сервер разобрал бы по подставленному углу, и вышло бы
+     * другое: печь боком, стойка лицом не туда, калитка наружу. Такой клик тоже идёт через {@link #applied}.
+     */
+    public static boolean foreignMatters(LocalPlayer player, InteractionHand hand, BlockHitResult hit)
+    {
+        LookSpoof.Pose real = LookSpoof.Pose.of(player);
+        LookSpoof.Pose known = imposed;
+
+        // Внутри applied свой угол клику уже дан, и «настоящим» здесь выглядел бы он
+        if (applying || known == null || sameAim(known, real))
+        {
+            return false;
         }
 
-        return LookSpoof.announced(player, pose, body);
+        if (player.level().getBlockState(hit.getBlockPos()).getBlock() instanceof FenceGateBlock)
+        {
+            return true;
+        }
+
+        ItemStack stack = player.getItemInHand(hand);
+
+        if (! (stack.getItem() instanceof BlockItem))
+        {
+            return ! stack.isEmpty();
+        }
+
+        LookSpoof.Pose there = new LookSpoof.Pose(known.yaw(), known.pitch(), real.sneak());
+
+        try
+        {
+            BlockState meant = LookSpoof.silent(player, real, () -> simulate(player, hand, stack, hit, real, real.yaw()));
+
+            return meant != null && ! meant.equals(LookSpoof.silent(player, there,
+                    () -> simulate(player, hand, stack, hit, there, there.yaw())));
+        }
+        catch (RuntimeException | LinkageError e)
+        {
+            return false;
+        }
+    }
+
+    /**
+     * Ушёл пакет «использовать предмет»: в нём едет угол, и сервер его запоминает. Клик не наш — значит подставленного
+     * угла на сервере больше нет, и удержание начнётся заново.
+     */
+    public static void onUseItem(LocalPlayer player)
+    {
+        LookSpoof.Pose told = LookSpoof.Pose.of(player);
+
+        if (applying || imposed == null || sameAim(imposed, told))
+        {
+            return;
+        }
+
+        clear();
+        imposed = null;
+        learned = told;
+    }
+
+    /** Угол, о котором ваниль не знает: миксин пакета движения поправляет по нему свою память. */
+    public static @Nullable LookSpoof.Pose takeLearned()
+    {
+        LookSpoof.Pose out = learned;
+        learned = null;
+
+        return out;
+    }
+
+    /** Ушёл ванильный пакет движения без подстановки: сервер снова знает настоящий взгляд. */
+    public static void realSent()
+    {
+        imposed = null;
     }
 
     /**
@@ -276,6 +402,7 @@ public final class PoseAhead
         }
 
         sent = pose;
+        imposed = pose;
         wanted = null;
     }
 
@@ -323,6 +450,14 @@ public final class PoseAhead
         }
     }
 
+    /** Другой мир: и сервер, и его память о взгляде другие. */
+    public static void forget()
+    {
+        clear();
+        imposed = null;
+        learned = null;
+    }
+
     public static void clear()
     {
         wanted = null;
@@ -339,9 +474,8 @@ public final class PoseAhead
                 && (forced || LayerListConfigs.EP_POSE_AHEAD.getBooleanValue());
     }
 
-    /** Сверяем только угол: присед живёт в отдельном пакете ввода. */
     private static boolean sameAim(LookSpoof.Pose a, LookSpoof.Pose b)
     {
-        return a.yaw() == b.yaw() && a.pitch() == b.pitch();
+        return a.sameAim(b);
     }
 }

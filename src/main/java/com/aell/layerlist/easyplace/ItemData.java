@@ -10,7 +10,9 @@ import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.component.Bees;
 import net.minecraft.world.item.component.BlockItemStateProperties;
+import net.minecraft.world.item.component.ItemContainerContents;
 import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.block.AbstractBannerBlock;
 import net.minecraft.world.level.block.AbstractSkullBlock;
@@ -111,10 +113,121 @@ public final class ItemData
         }
 
         return patterns(stack).equals(patterns(required))
-                && decorations(stack).equals(decorations(required))
+                && sherds(stack).equals(sherds(required))
                 && java.util.Objects.equals(stack.get(DataComponents.PROFILE),
                         required.get(DataComponents.PROFILE))
                 && lightLevel(stack) == lightLevel(required);
+    }
+
+    /**
+     * Черепки вазы по сторонам — зад, лево, право, перёд; сторона без черепка — кирпич.
+     *
+     * <p>С 26.3 у «обычной» вазы два вида данных: предмет из верстака и из творческого несёт «четыре кирпича»
+     * ({@code PotDecorations.allBrick}), а ваза без записи о сторонах (поставленная до 26.3, из структуры, из старой
+     * схемы) — пустые стороны ({@link PotDecorations#EMPTY}). Выглядят и ставятся они одинаково, но
+     * {@code PotDecorations.equals} их различает: обычная ваза не совпадала сама с собой — Easy Place её не ставил,
+     * список заводил на неё две строки, а автонабор гонял вазы туда-сюда (05.12.2026). Здесь кирпич и пустая
+     * сторона — одно и то же. Содержимое вазы в сравнении не участвует вовсе.
+     */
+    public static java.util.List<net.minecraft.world.item.Item> sherds(ItemStack stack)
+    {
+        return sherds(stack.getOrDefault(DataComponents.POT_DECORATIONS, PotDecorations.EMPTY));
+    }
+
+    public static java.util.List<net.minecraft.world.item.Item> sherds(PotDecorations decorations)
+    {
+        return java.util.List.of(side(decorations.back()), side(decorations.left()), side(decorations.right()),
+                side(decorations.front()));
+    }
+
+    private static net.minecraft.world.item.Item side(java.util.Optional<net.minecraft.world.item.ItemStackTemplate> side)
+    {
+        return side.map(template -> template.item().value()).orElse(Items.BRICK);
+    }
+
+    /** Ваза без узора: на всех четырёх сторонах кирпич (или ничего). */
+    public static boolean plainPot(java.util.List<net.minecraft.world.item.Item> sherds)
+    {
+        for (net.minecraft.world.item.Item sherd : sherds)
+        {
+            if (sherd != Items.BRICK)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /** Все четыре стороны вазы одинаковы — как её ни поверни, выглядит она так же. */
+    public static boolean sameSides(java.util.List<net.minecraft.world.item.Item> sherds)
+    {
+        net.minecraft.world.item.Item first = sherds.get(0);
+
+        return sherds.get(1) == first && sherds.get(2) == first && sherds.get(3) == first;
+    }
+
+    /**
+     * Поворот вазы в этой клетке схемы значения не имеет: узора на ней нет (слово владельца 05.12.2026: «ориентация
+     * должна запрашиваться только к вазам с узором») или он со всех сторон один и тот же.
+     */
+    public static boolean potAnyFacing(net.minecraft.world.level.@Nullable BlockGetter schematicWorld, BlockPos pos,
+            BlockState wanted)
+    {
+        if (! (wanted.getBlock() instanceof DecoratedPotBlock))
+        {
+            return false;
+        }
+
+        return sameSides(potSides(schematicWorld, pos));
+    }
+
+    /**
+     * В мире стоит ваза с теми же сторонами, что в схеме. Защита копания даёт послабление поворота
+     * ({@link #potFacingOf}) только такой: вазу с чужим узором в клетке обычной сломать можно. Годится лишь там,
+     * где спрашивают спустя время после установки: в момент смены блока черепки с сервера ещё не пришли.
+     */
+    public static boolean potSameSides(net.minecraft.world.level.@Nullable BlockGetter schematicWorld,
+            net.minecraft.world.level.@Nullable BlockGetter world, BlockPos pos)
+    {
+        return potSides(schematicWorld, pos).equals(potSides(world, pos));
+    }
+
+    /** Стороны вазы в клетке; сущности блока нет или её не прочитать — обычная ваза, как и предмет для неё. */
+    private static java.util.List<net.minecraft.world.item.Item> potSides(
+            net.minecraft.world.level.@Nullable BlockGetter level, BlockPos pos)
+    {
+        PotDecorations decorations = PotDecorations.EMPTY;
+
+        try
+        {
+            if (level != null
+                    && level.getBlockEntity(pos) instanceof net.minecraft.world.level.block.entity.DecoratedPotBlockEntity pot)
+            {
+                decorations = pot.getDecorations();
+            }
+        }
+        catch (RuntimeException e)
+        {
+            // Чанк выгружен посреди чтения
+        }
+
+        return sherds(decorations);
+    }
+
+    /**
+     * Состояние клетки схемы для сверки со стоящим блоком: у вазы, которой поворот безразличен
+     * ({@code anyFacing}), он берётся у стоящей вазы — иначе верно поставленная ваза значилась бы «не тем состоянием».
+     */
+    public static BlockState potFacingOf(BlockState wanted, BlockState world, boolean anyFacing)
+    {
+        if (! anyFacing || ! (wanted.getBlock() instanceof DecoratedPotBlock) || ! world.is(wanted.getBlock()))
+        {
+            return wanted;
+        }
+
+        return wanted.setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.HORIZONTAL_FACING,
+                world.getValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.HORIZONTAL_FACING));
     }
 
     /** Предмет «Свет» ровно того уровня, что у блока света {@code state}. */
@@ -143,11 +256,6 @@ public final class ItemData
     private static BannerPatternLayers patterns(ItemStack stack)
     {
         return stack.getOrDefault(DataComponents.BANNER_PATTERNS, BannerPatternLayers.EMPTY);
-    }
-
-    private static PotDecorations decorations(ItemStack stack)
-    {
-        return stack.getOrDefault(DataComponents.POT_DECORATIONS, PotDecorations.EMPTY);
     }
 
     /**
@@ -240,6 +348,15 @@ public final class ItemData
         AutoPlaceState.countMissingItem(pos, required);
     }
 
+    /** Внутри предмета что-то лежит: шалкер или сундук с вещами, улей с пчёлами. */
+    public static boolean filled(ItemStack stack)
+    {
+        ItemContainerContents inside = stack.get(DataComponents.CONTAINER);
+        Bees bees = stack.get(DataComponents.BEES);
+
+        return (inside != null && inside.nonEmptyItems().iterator().hasNext()) || (bees != null && ! bees.bees().isEmpty());
+    }
+
     /**
      * Берёт в руку предмет, совпадающий со схемой: сначала хотбар (смена слота),
      * потом остальной инвентарь через штатный pick-block Litematica.
@@ -273,17 +390,7 @@ public final class ItemData
                 continue;
             }
 
-            try
-            {
-                fi.dy.masa.litematica.util.InventoryUtils.setPickedItemToHand(slot, stack.copy(),
-                        Minecraft.getInstance());
-            }
-            catch (RuntimeException | LinkageError e)
-            {
-                return false;
-            }
-
-            return same(player.getMainHandItem(), required);
+            return Hands.fromStorage(Minecraft.getInstance(), slot, stack) && same(player.getMainHandItem(), required);
         }
 
         return false;

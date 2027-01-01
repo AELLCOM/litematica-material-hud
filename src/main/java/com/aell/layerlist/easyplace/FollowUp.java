@@ -110,6 +110,12 @@ public final class FollowUp
             return;
         }
 
+        // Мод ломает лёд («Лёд вместо воды»): клик с другим предметом начал бы удар заново
+        if (IceWater.busy())
+        {
+            return;
+        }
+
         LocalPlayer player = mc.player;
         ClientLevel level = mc.level;
 

@@ -88,6 +88,12 @@ public final class ToolTables
         return strippables;
     }
 
+    /** Мир сменился: старый в памяти не держим. */
+    static void clear()
+    {
+        levelOf = null;
+    }
+
     private static void refresh()
     {
         ClientLevel level = Minecraft.getInstance().level;

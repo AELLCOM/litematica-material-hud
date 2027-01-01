@@ -9,10 +9,13 @@ import java.util.List;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
@@ -36,6 +39,11 @@ import org.jetbrains.annotations.Nullable;
 public final class AirTarget
 {
     private static final double STEP = 0.05D;
+    /** Точки клетки, по которым её ищет взгляд: середина, края верха и низа, середины боков. */
+    private static final List<Vec3> SPOTS = List.of(new Vec3(0.5D, 0.5D, 0.5D), new Vec3(0.5D, 0.9D, 0.5D),
+            new Vec3(0.5D, 0.9D, 0.1D), new Vec3(0.5D, 0.9D, 0.9D), new Vec3(0.1D, 0.9D, 0.5D), new Vec3(0.9D, 0.9D, 0.5D),
+            new Vec3(0.1D, 0.9D, 0.1D), new Vec3(0.9D, 0.9D, 0.1D), new Vec3(0.1D, 0.9D, 0.9D), new Vec3(0.9D, 0.9D, 0.9D),
+            new Vec3(0.5D, 0.1D, 0.1D), new Vec3(0.5D, 0.1D, 0.9D), new Vec3(0.1D, 0.1D, 0.5D), new Vec3(0.9D, 0.1D, 0.5D));
 
     private AirTarget() {}
 
@@ -72,7 +80,7 @@ public final class AirTarget
 
             double dist = cube.getLocation().distanceToSqr(eyes);
 
-            if (dist > limit || ! range.isPositionWithinRange(pos))
+            if (dist > limit || ! range.isPositionWithinRange(pos) || ! com.aell.layerlist.compat.ZoneClip.shown(pos))
             {
                 continue;
             }
@@ -88,8 +96,7 @@ public final class AirTarget
 
             // Голограмму клетки мод не рисует (нет в инвентаре, не на чем держаться) — её не видно,
             // луч идёт дальше, к видимой
-            if (com.aell.layerlist.ghost.HiddenGhosts.any()
-                    && com.aell.layerlist.ghost.HiddenGhosts.hidden(wanted, world, pos, clientLevel, schematic))
+            if (hidden(clientLevel, schematic, pos))
             {
                 continue;
             }
@@ -97,6 +104,13 @@ public final class AirTarget
             // Без предмета клетку не поставить (верх двери, верх пиона) — луч идёт дальше,
             // к нижней половине, иначе Easy Place умрёт на «требуемый предмет пуст»
             if (! SchematicTarget.hasItem(schematic, pos, wanted))
+            {
+                continue;
+            }
+
+            // Одну воду (лаву) кликом по клетке не поставить: ведро льёт туда, куда смотрит игрок. Лёд вместо воды
+            // целится сам (IceWater)
+            if (wanted.getBlock() instanceof LiquidBlock)
             {
                 continue;
             }
@@ -121,7 +135,83 @@ public final class AirTarget
         return chosen;
     }
 
-    private static boolean aimable(BlockState state, WorldSchematic schematic, BlockPos pos, Vec3 eyes,
+    /**
+     * Откуда начать колонну растения, если наведена её пустая клетка, которой ещё не на чем держаться: у ламинарии
+     * сверху видна только верхушка, у свисающей лозы снизу — кончик, и раньше Easy Place на них и стоял (24.12.2026).
+     * Идём к опоре до первой клетки, где растение удержится; она должна быть видна и в досягаемости.
+     */
+    public static @Nullable BlockHitResult columnStart(Level clientLevel, Entity entity, BlockPos aimed, double maxRange)
+    {
+        WorldSchematic schematic = schematicWorld();
+        BlockState wanted = schematic == null ? null : schematic.getBlockState(aimed);
+
+        if (wanted == null || ! GrowingPlants.awaitingSupport(clientLevel, aimed, wanted, clientLevel.getBlockState(aimed)))
+        {
+            return null;
+        }
+
+        Direction support = GrowingPlants.support(wanted);
+        LayerRange range = DataManager.getRenderLayerRange();
+        BlockPos pos = aimed;
+
+        for (int i = 0; i <= maxRange; ++i)
+        {
+            pos = pos.relative(support);
+            BlockState next = schematic.getBlockState(pos);
+            BlockState world = clientLevel.getBlockState(pos);
+
+            if (! GrowingPlants.sameColumn(wanted, next) || ! world.canBeReplaced() || ! range.isPositionWithinRange(pos)
+                    || ! com.aell.layerlist.compat.ZoneClip.shown(pos))
+            {
+                return null;
+            }
+
+            if (! GrowingPlants.awaitingSupport(clientLevel, pos, next, world))
+            {
+                return hidden(clientLevel, schematic, pos) ? null : seen(clientLevel, entity, pos, maxRange);
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Где клетка видна из глаз: вход взгляда в неё; {@code null} — далеко, за спиной или закрыта целиком. Сломать и
+     * поставить можно только то, что видно, но хватает и краешка: дно узкой глубокой ямы её край закрывает наполовину.
+     */
+    static @Nullable BlockHitResult seen(Level level, Entity entity, BlockPos pos, double maxRange)
+    {
+        Vec3 eyes = entity.getEyePosition(1.0F);
+
+        if (new AABB(pos).distanceToSqr(eyes) >= maxRange * maxRange
+                || entity.getViewVector(1.0F).dot(Vec3.atCenterOf(pos).subtract(eyes).normalize()) < 0.0D)
+        {
+            return null;
+        }
+
+        for (Vec3 spot : SPOTS)
+        {
+            Vec3 point = Vec3.atLowerCornerOf(pos).add(spot);
+            BlockHitResult trace = level.clip(new ClipContext(eyes, point, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE,
+                    entity));
+
+            if (trace.getType() != HitResult.Type.BLOCK || trace.getBlockPos().equals(pos))
+            {
+                return Shapes.block().clip(eyes, point, pos);
+            }
+        }
+
+        return null;
+    }
+
+    /** Голограмма клетки сейчас не рисуется — целиться в неё нельзя. */
+    static boolean hidden(Level level, WorldSchematic schematic, BlockPos pos)
+    {
+        return com.aell.layerlist.ghost.HiddenGhosts.any() && com.aell.layerlist.ghost.HiddenGhosts.hidden(
+                schematic.getBlockState(pos), level.getBlockState(pos), pos, level, schematic);
+    }
+
+    static boolean aimable(BlockState state, WorldSchematic schematic, BlockPos pos, Vec3 eyes,
             Vec3 end)
     {
         VoxelShape shape = state.getShape(schematic, pos);
@@ -129,7 +219,7 @@ public final class AirTarget
         return ! shape.isEmpty() && shape.clip(eyes, end, pos) != null;
     }
 
-    private static double solidLimit(Level level, Entity entity, Vec3 eyes, Vec3 end)
+    static double solidLimit(Level level, Entity entity, Vec3 eyes, Vec3 end)
     {
         HitResult trace = level.clip(new ClipContext(eyes, end, ClipContext.Block.OUTLINE,
                 ClipContext.Fluid.NONE, entity));
@@ -139,7 +229,7 @@ public final class AirTarget
                 : trace.getLocation().distanceToSqr(eyes);
     }
 
-    private static List<BlockPos> walk(Vec3 from, Vec3 to)
+    static List<BlockPos> walk(Vec3 from, Vec3 to)
     {
         List<BlockPos> out = new ArrayList<>();
         double length = from.distanceTo(to);

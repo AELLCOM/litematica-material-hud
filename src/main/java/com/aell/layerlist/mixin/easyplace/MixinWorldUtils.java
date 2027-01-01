@@ -3,6 +3,7 @@ package com.aell.layerlist.mixin.easyplace;
 import com.aell.layerlist.easyplace.AutoPlaceState;
 import com.aell.layerlist.easyplace.EasyPlaceModule;
 import com.aell.layerlist.easyplace.EntityPlace;
+import com.aell.layerlist.easyplace.IceWater;
 import com.aell.layerlist.easyplace.SoilDig;
 import com.aell.layerlist.easyplace.StateRepair;
 import fi.dy.masa.litematica.util.WorldUtils;
@@ -42,9 +43,11 @@ public abstract class MixinWorldUtils
 
         try
         {
-            // Голограмма сущности под прицелом (стойка, подушка, рамка…) — раньше блоков:
-            // трассировка Litematica сущностей схемы не видит вовсе
-            repaired = EntityPlace.run() || StateRepair.run() || SoilDig.run();
+            // Лёд под воду ломается — рука занята, остальное подождёт. Голограмма сущности под прицелом
+            // (стойка, подушка, рамка…) — раньше блоков: трассировка Litematica сущностей схемы не видит вовсе
+            repaired = IceWater.busy()
+                    || ! IceWater.finishing() && (EntityPlace.run() || StateRepair.run() || SoilDig.run())
+                    || IceWater.run();
         }
         catch (RuntimeException | LinkageError e)
         {
@@ -62,5 +65,15 @@ public abstract class MixinWorldUtils
     private static void layerlist$exit(CallbackInfoReturnable<InteractionResult> cir)
     {
         AutoPlaceState.exit();
+    }
+
+    /**
+     * «Не ставить блоки в воздух»: пояснение «нет опоры» — после сообщения самой Litematica. Она на отказ пишет
+     * в ту же строку над хотбаром общее «действие заблокировано», и наша причина иначе не была бы видна.
+     */
+    @Inject(method = "handleEasyPlace", at = @At("RETURN"), require = 0)
+    private static void layerlist$explainNoAir(CallbackInfoReturnable<Boolean> cir)
+    {
+        com.aell.layerlist.easyplace.Notice.flush();
     }
 }

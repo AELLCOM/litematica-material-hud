@@ -131,9 +131,8 @@ final class SaveSchematicDialog
 
         if (Files.exists(file) && ! overwrite)
         {
-            String finalName = fileName;
             Modal.confirm(screen.layers, Tr.t("save.exists.title"), Tr.f("save.exists.text", file.getFileName().toString()),
-                    Tr.t("save.exists.yes"), true, () -> attempt(screen, modal, area, finalName, true, snapOrigin), Tr.t("cancel"));
+                    Tr.t("save.exists.yes"), true, () -> attempt(screen, modal, area, typed, true, snapOrigin), Tr.t("cancel"));
             return;
         }
 

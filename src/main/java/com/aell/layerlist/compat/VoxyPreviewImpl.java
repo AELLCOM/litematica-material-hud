@@ -68,10 +68,9 @@ final class VoxyPreviewImpl
 
     static boolean render(double x, double y, double z, float yaw, float pitch, float fov, int width, int height)
     {
-        int w = Math.min(width, MAX_TARGET_SIZE);
-        int h = Math.min(height, MAX_TARGET_SIZE);
         Projection projection = new Projection();
-        projection.setupPerspective(NEAR_PLANE, FAR_PLANE, fov, w, h);
+        // Соотношение сторон — окна: цель кадра ниже уменьшается по обеим осям одинаково
+        projection.setupPerspective(NEAR_PLANE, FAR_PLANE, fov, width, height);
         return renderWith(x, y, z, yaw, pitch, projection.getMatrix(new Matrix4f()), width, height);
     }
 
@@ -98,8 +97,9 @@ final class VoxyPreviewImpl
             return false;
         }
 
-        int w = Math.min(width, MAX_TARGET_SIZE);
-        int h = Math.min(height, MAX_TARGET_SIZE);
+        float shrink = Math.min(1.0F, (float) MAX_TARGET_SIZE / Math.max(width, height));
+        int w = Math.max(1, Math.round(width * shrink));
+        int h = Math.max(1, Math.round(height * shrink));
 
         if (target == null)
         {

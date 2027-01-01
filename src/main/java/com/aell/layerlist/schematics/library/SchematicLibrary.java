@@ -333,8 +333,11 @@ public final class SchematicLibrary
         List<SchematicEntry> found = new ArrayList<>();
         Path start = dir.toAbsolutePath().normalize();
 
-        // Ссылки не разворачиваем: петля из ссылок на папку-родителя вешала бы поиск
-        Files.walkFileTree(start, EnumSet.noneOf(FileVisitOption.class), SEARCH_MAX_DEPTH, new SimpleFileVisitor<>()
+        // Саму папку-ссылку разворачиваем: иначе обход видит в ней не папку и ничего не находит
+        Path real = Files.isSymbolicLink(start) ? start.toRealPath() : start;
+
+        // Ссылки внутри не разворачиваем: петля из ссылок на папку-родителя вешала бы поиск
+        Files.walkFileTree(real, EnumSet.noneOf(FileVisitOption.class), SEARCH_MAX_DEPTH, new SimpleFileVisitor<>()
         {
             @Override
             public FileVisitResult preVisitDirectory(Path path, BasicFileAttributes attrs)
@@ -344,7 +347,7 @@ public final class SchematicLibrary
                     return FileVisitResult.TERMINATE;
                 }
 
-                return path.equals(start) || SchematicLibrary.this.entry(path) != null
+                return path.equals(real) || SchematicLibrary.this.entry(path) != null
                         ? FileVisitResult.CONTINUE : FileVisitResult.SKIP_SUBTREE;
             }
 
@@ -361,7 +364,8 @@ public final class SchematicLibrary
                     return FileVisitResult.CONTINUE;
                 }
 
-                SchematicEntry entry = SchematicLibrary.this.entry(path);
+                // Найденное — под тем путём, которым папку открыли
+                SchematicEntry entry = SchematicLibrary.this.entry(start.resolve(real.relativize(path)));
 
                 if (entry != null && ! entry.directory() && entry.name().toLowerCase(Locale.ROOT).contains(needle))
                 {
@@ -651,9 +655,18 @@ public final class SchematicLibrary
 
     private void finish(DecodeJob job, @Nullable VoxelSnapshot snapshot, @Nullable Throwable error)
     {
+        Throwable cause = unwrap(error);
+        boolean again;
+
         synchronized (this.lock)
         {
-            this.jobs.remove(job.entry, job);
+            // Разбор бросили, пока все ждущие были отменены, а следом пришёл новый — разбираем для него заново
+            again = snapshot == null && cause instanceof CancellationException && ! job.abandoned();
+
+            if (! again)
+            {
+                this.jobs.remove(job.entry, job);
+            }
 
             if (snapshot != null)
             {
@@ -664,7 +677,12 @@ public final class SchematicLibrary
             }
         }
 
-        Throwable cause = unwrap(error);
+        if (again)
+        {
+            this.run(job);
+
+            return;
+        }
 
         for (CompletableFuture<VoxelSnapshot> waiter : job.waiters)
         {
@@ -676,6 +694,12 @@ public final class SchematicLibrary
             {
                 waiter.completeExceptionally(cause);
             }
+        }
+
+        // Миниатюру .schematic до этого нарисовать было не из чего — теперь есть снимок, пробуем ещё раз
+        if (snapshot != null && job.entry.format() == SchematicFormat.SCHEMATICA)
+        {
+            Minecraft.getInstance().execute(() -> this.thumbCache.retry(job.entry));
         }
     }
 
@@ -774,6 +798,15 @@ public final class SchematicLibrary
 
         this.counts.clear();
         this.thumbCache.forget(gone);
+    }
+
+    /**
+     * Файл переписан под тем же именем: прежние объекты Litematica, прочитанные с него, больше не годятся для
+     * «Разместить», «Материалов» и выгрузки. Клиентский поток.
+     */
+    public void overwritten(Path path)
+    {
+        this.loader.overwritten(path.toAbsolutePath().normalize());
     }
 
     /**

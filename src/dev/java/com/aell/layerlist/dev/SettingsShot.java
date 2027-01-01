@@ -18,6 +18,8 @@ public final class SettingsShot implements CovJob
     private long nextAt;
     private Object screen;
     private fi.dy.masa.malilib.config.options.ConfigBoolean flipped;
+    /** Настройки, включённые на время снимка через {@code LL_SETTINGS_ON}: после снимка возвращаются. */
+    private final java.util.List<fi.dy.masa.malilib.config.options.ConfigBoolean> switchedOn = new java.util.ArrayList<>();
 
     @Override
     public String name()
@@ -48,6 +50,7 @@ public final class SettingsShot implements CovJob
         {
             case 0 ->
             {
+                switchOn(System.getenv("LL_SETTINGS_ON"));
                 var screen = com.aell.layerlist.config.GuiConfigs.create(null, null);
                 this.screen = screen;
                 mc.gui.setScreen(screen);
@@ -57,6 +60,9 @@ public final class SettingsShot implements CovJob
             case 1 ->
             {
                 // Прокрутка — после первого кадра: экран раскладывает строки в init
+                openTabOf(this.screen, System.getenv("LL_SETTINGS_SHOW"));
+                // Курсор в пустое место шапки: подсказка строки под ним закрыла бы снимок
+                SupportTest.moveMouse(mc, 300.0D, 6.0D);
                 show(this.screen, System.getenv("LL_SETTINGS_SHOW"));
             }
             case 2 ->
@@ -107,6 +113,30 @@ public final class SettingsShot implements CovJob
         return false;
     }
 
+    /** {@code LL_SETTINGS_ON=имя1,имя2}: включить эти настройки на время снимка. */
+    private void switchOn(String names)
+    {
+        if (names == null || names.isBlank())
+        {
+            return;
+        }
+
+        for (String name : names.split(","))
+        {
+            for (var option : com.aell.layerlist.config.LayerListConfigs.OPTIONS)
+            {
+                if (option.getName().equals(name.trim())
+                        && option instanceof fi.dy.masa.malilib.config.options.ConfigBoolean bool
+                        && ! bool.getBooleanValue())
+                {
+                    bool.setBooleanValue(true);
+                    this.switchedOn.add(bool);
+                    CovOut.log("[settingsshot] включено на время снимка: " + name);
+                }
+            }
+        }
+    }
+
     /** {@code LL_SETTINGS_SEARCH}: строка поиска настроек — снять нужные опции, не листая вкладки. */
     private static void search(Object screen, String query)
     {
@@ -129,6 +159,51 @@ public final class SettingsShot implements CovJob
         catch (ReflectiveOperationException e)
         {
             CovOut.log("[settingsshot] поиск не задан: " + e);
+        }
+    }
+
+    /** {@code LL_SETTINGS_SHOW}: открыть вкладку, на которой лежит опция с этим ключом (поиск не задан). */
+    private static void openTabOf(Object screen, String key)
+    {
+        if (key == null || key.isBlank() || screen == null)
+        {
+            return;
+        }
+
+        try
+        {
+            Class<?> type = com.aell.layerlist.shaded.ui.SettingsScreen.class;
+            var tabsField = type.getDeclaredField("tabs");
+            tabsField.setAccessible(true);
+            var tabs = (java.util.List<?>) tabsField.get(screen);
+
+            for (int i = 0; i < tabs.size(); ++i)
+            {
+                var tab = (com.aell.layerlist.shaded.ui.Model.Tab) tabs.get(i);
+
+                for (var section : tab.sections)
+                {
+                    for (var option : section.options)
+                    {
+                        if (option.key.equals(key))
+                        {
+                            var tabField = type.getDeclaredField("tab");
+                            tabField.setAccessible(true);
+                            tabField.setInt(screen, i);
+                            var layout = type.getDeclaredMethod("layout");
+                            layout.setAccessible(true);
+                            layout.invoke(screen);
+                            CovOut.log("[settingsshot] открыта вкладка " + tab.key);
+
+                            return;
+                        }
+                    }
+                }
+            }
+        }
+        catch (ReflectiveOperationException e)
+        {
+            CovOut.log("[settingsshot] вкладка не открыта: " + e);
         }
     }
 
@@ -176,5 +251,11 @@ public final class SettingsShot implements CovJob
     }
 
     @Override
-    public void close() {}
+    public void close()
+    {
+        for (var bool : this.switchedOn)
+        {
+            bool.setBooleanValue(false);
+        }
+    }
 }

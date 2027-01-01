@@ -1,6 +1,7 @@
 package com.aell.layerlist.ghost;
 
 import com.aell.layerlist.config.LayerListConfigs;
+import fi.dy.masa.litematica.config.Configs;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.minecraft.world.level.block.BaseRailBlock;
@@ -20,10 +21,14 @@ public final class FlatGhosts
 {
     private FlatGhosts() {}
 
-    /** Клетке не рисовать заливку оверлея: опция включена, и блок — плоский узор на полу. */
+    /**
+     * Клетке не рисовать заливку оверлея: опция включена, и блок — плоский узор на полу. Контуры оверлея в Litematica
+     * выключены — заливка остаётся: без неё у таких клеток пропала бы вся подсветка.
+     */
     public static boolean noFill(BlockState state)
     {
-        return LayerListConfigs.GHOST_FLAT_NO_FILL.getBooleanValue() && flat(state);
+        return LayerListConfigs.GHOST_FLAT_NO_FILL.getBooleanValue() && flat(state)
+                && Configs.Visuals.SCHEMATIC_OVERLAY_ENABLE_OUTLINES.getBooleanValue();
     }
 
     static boolean flat(BlockState state)

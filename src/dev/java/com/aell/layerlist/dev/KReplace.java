@@ -2137,6 +2137,8 @@ final class KReplace
     /** Второй отключённый слой и его клетки; {@code -1} — второго слоя с этим блоком нет. */
     private int layerOther = -1;
     private long layerOtherCells;
+    /** Строку подвели в окно на этом шаге — проверки золотой кнопки ждут следующего кадра. */
+    private boolean layerRevealed;
 
     /**
      * Отключение блока на одном слое (просьба 14.10.2026: «поле ввода и ползунок по числу слоёв схемы»). ПКМ по
@@ -2694,11 +2696,21 @@ final class KReplace
             return false;
         }
 
+        ReplaceCell cell = this.cell();
+        this.revealKey(this.layerKey);
+
+        // С 1.0.49 пересчёт список к выбранной строке не возвращает: строка со счётом 0 уходит в конец и за окно.
+        // Здесь её подвели, а рамка золотой кнопки запишется со следующим кадром — проверки идут на повторе шага
+        if (! layers.isEmpty() && cell != null && cell.revertBox(this.layerKey) == null && ! this.layerRevealed)
+        {
+            this.layerRevealed = true;
+            return false;
+        }
+
+        this.layerRevealed = false;
         this.k.check(T + L + "у строки слои " + layers, layers, line.layersOff());
         this.k.check(T + L + "«Всего» строки", this.layerNeedBefore - minus, line.need());
         this.k.check(T + L + "строка " + (layers.isEmpty() ? "не " : "") + "в «Изменённых»", ! layers.isEmpty(), line.changed());
-        ReplaceCell cell = this.cell();
-        this.revealKey(this.layerKey);
         this.k.check(T + L + "золотая кнопка " + (layers.isEmpty() ? "убрана" : "у строки"), ! layers.isEmpty(),
                 cell != null && cell.revertBox(this.layerKey) != null);
         return true;

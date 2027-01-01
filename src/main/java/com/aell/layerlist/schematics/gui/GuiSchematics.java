@@ -136,6 +136,9 @@ public final class GuiSchematics extends GuiBase
     private final Button openFolder;
     private final Button refresh;
     private final Button settings;
+    /** Идёт Party — её кнопка в шапке на любой вкладке: цвет Party, бегущий пунктир; ведёт в «Материалы» её схемы. */
+    private final Button partyHead;
+    private long partyHeadAt;
     private final Button showFiles;
     private final Button showView;
     private final Button footerPlace;
@@ -232,6 +235,8 @@ public final class GuiSchematics extends GuiBase
         // С 0.0.27 — надписью «Настройки», а не шестерёнкой (просьба пользователя); значок — только в самом узком окне
         this.settings = new Button(Tr.t("header.settings_label"), Button.Style.SECONDARY, () -> SettingsDialog.open(this))
                 .tooltip(Tr.t("header.settings"));
+        this.partyHead = new Button("Party", Button.Style.SECONDARY, this::openActiveParty).glyph(Glyphs.PARTY)
+                .edge(Theme.PARTY, true).dashed(true).pulse(true);
         this.showFiles = new Button(Tr.t("narrow.files"), Button.Style.GHOST, () -> this.setNarrowView(false));
         this.showView = new Button(Tr.t("narrow.view"), Button.Style.GHOST, () -> this.setNarrowView(true));
         this.footerPlace = new Button(Tr.t("info.place_here"), Button.Style.PRIMARY, () -> this.placeSelected(true))
@@ -279,6 +284,15 @@ public final class GuiSchematics extends GuiBase
         GuiSchematics screen = create();
         screen.setParent(parent);
         Nav.open(screen, parent);
+    }
+
+    /** Экран схем сразу на «Материалах» размещения (кнопка Party в шапке настроек). */
+    public static void openMaterials(@Nullable Screen parent, SchematicPlacement placement)
+    {
+        GuiSchematics screen = create();
+        screen.setParent(parent);
+        Nav.open(screen, parent);
+        screen.showMaterials(null, placement);
     }
 
     @Override
@@ -500,9 +514,35 @@ public final class GuiSchematics extends GuiBase
         return this.tab;
     }
 
+    /** «Материалы» схемы, у которой идёт Party: там её доля и окно. */
+    private void openActiveParty()
+    {
+        com.aell.layerlist.party.Parties.Active active = com.aell.layerlist.party.Parties.active();
+
+        if (active != null)
+        {
+            this.showMaterials(null, active.placement());
+        }
+    }
+
+    /** Кнопка Party в шапке — только пока Party идёт; подпись — номер своей доли. */
+    private void syncPartyHead()
+    {
+        com.aell.layerlist.party.Parties.Active active = com.aell.layerlist.party.Parties.active();
+        this.partyHead.setVisible(active != null);
+
+        if (active != null)
+        {
+            this.partyHead.label("Party #" + active.applied().number());
+            this.partyHead.tooltip(Tr.f("party.head.tip", active.applied().party().name(), active.applied().nick(),
+                    active.applied().number()));
+        }
+    }
+
     private void layoutHeader()
     {
         Font font = this.font;
+        this.syncPartyHead();
         int iconW = Ui.HEADER_ICON + Ui.HEADER_ICON_GAP;
         String full = this.title;
         String shortTitle = Strings.plain("layerlist.gui.tab_schematics");
@@ -548,8 +588,13 @@ public final class GuiSchematics extends GuiBase
         int y = (Ui.HEADER_H - Ui.HEAD_BTN_H) / 2;
         int x = right;
 
-        for (Button button : List.of(this.settings, this.refresh, this.openFolder))
+        for (Button button : List.of(this.settings, this.refresh, this.openFolder, this.partyHead))
         {
+            if (! button.visible())
+            {
+                continue;
+            }
+
             int w = button.preferredWidth(font);
             x -= w;
             button.setBounds(x, y, w, Ui.HEAD_BTN_H);
@@ -563,7 +608,8 @@ public final class GuiSchematics extends GuiBase
     private int headerButtonsWidth()
     {
         return this.settings.preferredWidth(this.font) + this.refresh.preferredWidth(this.font)
-                + this.openFolder.preferredWidth(this.font) + Ui.HEAD_BTN_GAP * 2;
+                + this.openFolder.preferredWidth(this.font) + Ui.HEAD_BTN_GAP * 2
+                + (this.partyHead.visible() ? this.partyHead.preferredWidth(this.font) + Ui.HEAD_BTN_GAP : 0);
     }
 
     /** Крошки папки: корень / … / текущая; не влезают — левые сворачиваются в «…». */
@@ -1042,9 +1088,25 @@ public final class GuiSchematics extends GuiBase
             }
         }
 
+        // Party началась, кончилась или сменилась доля при открытом экране — шапку разложить заново
+        long now = net.minecraft.util.Util.getMillis();
+
+        if (now - this.partyHeadAt > 250L)
+        {
+            this.partyHeadAt = now;
+            com.aell.layerlist.party.Parties.Active active = com.aell.layerlist.party.Parties.active();
+            String want = active == null ? "" : "Party #" + active.applied().number();
+
+            if (! want.equals(this.partyHead.visible() ? this.partyHead.label() : ""))
+            {
+                this.layoutHeader();
+            }
+        }
+
         this.openFolder.render(ctx, mouseX, mouseY);
         this.refresh.render(ctx, mouseX, mouseY);
         this.settings.render(ctx, mouseX, mouseY);
+        this.partyHead.render(ctx, mouseX, mouseY);
     }
 
     private void drawTabs(GuiContext ctx, int mouseX, int mouseY)
@@ -1231,7 +1293,7 @@ public final class GuiSchematics extends GuiBase
     {
         if (click.y() < Ui.HEADER_H)
         {
-            for (Button button : List.of(this.openFolder, this.refresh, this.settings))
+            for (Button button : List.of(this.openFolder, this.refresh, this.settings, this.partyHead))
             {
                 if (button.mouseClicked(click, doubleClick))
                 {
@@ -1326,7 +1388,7 @@ public final class GuiSchematics extends GuiBase
             return true;
         }
 
-        for (Button button : List.of(this.back, this.openFolder, this.refresh, this.settings, this.showFiles,
+        for (Button button : List.of(this.back, this.openFolder, this.refresh, this.settings, this.partyHead, this.showFiles,
                 this.showView, this.footerPlace, this.footerMaterials))
         {
             button.mouseReleased(click);
@@ -1417,7 +1479,7 @@ public final class GuiSchematics extends GuiBase
             return true;
         }
 
-        for (Pane pane : this.activePanes())
+        for (Pane pane : this.typingPanes())
         {
             if (pane.visible() && pane.keyPressed(input))
             {
@@ -1436,7 +1498,7 @@ public final class GuiSchematics extends GuiBase
             return true;
         }
 
-        for (Pane pane : this.activePanes())
+        for (Pane pane : this.typingPanes())
         {
             if (pane.visible() && pane.charTyped(event))
             {
@@ -1445,6 +1507,23 @@ public final class GuiSchematics extends GuiBase
         }
 
         return false;
+    }
+
+    /**
+     * Кому отдавать клавиши и буквы: курсор стоит в поле — только его панели. Иначе список файлов слева забирал бы
+     * цифры из полей «Разбить на зоны», а Enter и Delete в них ставили бы схему в мир и удаляли файл.
+     */
+    private List<Pane> typingPanes()
+    {
+        for (Pane pane : this.activePanes())
+        {
+            if (pane.visible() && pane.focusedInput() != null)
+            {
+                return List.of(pane);
+            }
+        }
+
+        return this.activePanes();
     }
 
     /** Черновик IME (26.3): ваниль отдаёт его экрану, а мы — полю, которое держит ввод текста. */
@@ -1648,6 +1727,7 @@ public final class GuiSchematics extends GuiBase
 
         if (entry == null)
         {
+            this.cancelSnapshot(this.snapshot);
             this.snapshot = null;
         }
         else
@@ -1739,6 +1819,7 @@ public final class GuiSchematics extends GuiBase
     private void requestSnapshot(SchematicEntry entry)
     {
         this.snapshotCells = SchematicLibrary.previewCells();
+        CompletableFuture<VoxelSnapshot> previous = this.snapshot;
 
         try
         {
@@ -1747,6 +1828,21 @@ public final class GuiSchematics extends GuiBase
         catch (RuntimeException e)
         {
             this.snapshot = CompletableFuture.failedFuture(e);
+        }
+
+        // После нового запроса: иначе разбор того же файла на миг остался бы без ждущих
+        this.cancelSnapshot(previous);
+    }
+
+    /**
+     * Прежний снимок больше не нужен: без отмены большие файлы разбирались бы все по очереди. Превью получает
+     * только готовый снимок, а разбор, которого ждёт кто-то ещё (миниатюра), не останавливается.
+     */
+    private void cancelSnapshot(@Nullable CompletableFuture<VoxelSnapshot> previous)
+    {
+        if (previous != null)
+        {
+            previous.cancel(false);
         }
     }
 
@@ -2158,6 +2254,16 @@ public final class GuiSchematics extends GuiBase
      */
     void showSaved(java.nio.file.Path file)
     {
+        Minecraft mc = Minecraft.getInstance();
+
+        // В одиночной игре задачу сохранения Litematica выполняет поток сервера, а всё ниже — клиентское
+        if (! mc.isSameThread())
+        {
+            mc.execute(() -> this.showSaved(file));
+            return;
+        }
+
+        SchematicLibrary.get().overwritten(file);
         SchematicLibrary.get().forget(file);
         FileListPane.markNew(file);
 

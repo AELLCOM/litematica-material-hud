@@ -67,10 +67,17 @@ public final class MaterialRows
     {
         List<MaterialListEntry> list = MaterialListCompat.getMaterialList(
                 blocks.total(), blocks.missing(), blocks.mismatch(), player);
+        MaterialListCompat.recountAvailable(list, player);
         list.addAll(DataItems.entries(data.total(), data.missing(), data.mismatch(), player));
         mergeRows(list, DataItems.entries(entities.total(), entities.missing(), entities.mismatch(), player));
 
         return list;
+    }
+
+    /** «Есть с собой» строк — заново по инвентарю сейчас ({@link MaterialListCompat#recountAvailable}). */
+    public static void recountAvailable(List<MaterialListEntry> list, @Nullable LocalPlayer player)
+    {
+        MaterialListCompat.recountAvailable(list, player);
     }
 
     /**

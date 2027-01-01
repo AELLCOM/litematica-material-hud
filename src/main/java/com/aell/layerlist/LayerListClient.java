@@ -128,7 +128,7 @@ public class LayerListClient implements ClientModInitializer
             {
                 // Клик по контейнеру встаёт в очередь не здесь, а на выходе useItemOn
                 // (MixinMultiPlayerGameModeStorage): сюда приходят и клики, которые потом гасит Easy Place
-                LayerCountManager.getInstance().markDirty();
+                LayerCountManager.getInstance().blocksChanged();
             }
             return InteractionResult.PASS;
         });
@@ -139,11 +139,12 @@ public class LayerListClient implements ClientModInitializer
         });
 
         AttackBlockCallback.EVENT.register((player, world, hand, pos, direction) -> {
-            if (world.isClientSide()) { LayerCountManager.getInstance().markDirty(); }
+            if (world.isClientSide()) { LayerCountManager.getInstance().blocksChanged(); }
             return InteractionResult.PASS;
         });
 
         LevelRenderEvents.BEFORE_GIZMOS.register(context -> {
+            com.aell.layerlist.ghost.DigClear.onFrame();
             StorageHighlightRenderer.render();
             com.aell.layerlist.storage.ChestPicker.render();
             LayerVerifyRenderer.render();
@@ -153,7 +154,10 @@ public class LayerListClient implements ClientModInitializer
         });
 
         ClientChunkEvents.CHUNK_LOAD.register((world, chunk) ->
-                LayerVerifier.getInstance().onChunkLoaded(chunk.getPos().x(), chunk.getPos().z()));
+        {
+            LayerVerifier.getInstance().onChunkLoaded(chunk.getPos().x(), chunk.getPos().z());
+            com.aell.layerlist.ghost.GhostSupport.onChunkLoaded(chunk.getPos().x(), chunk.getPos().z());
+        });
 
         ClientLifecycleEvents.CLIENT_STOPPING.register(client -> {
             ContainerObserver.saveAndClearActive(client);
@@ -161,8 +165,15 @@ public class LayerListClient implements ClientModInitializer
             VerifyCache.getInstance().save(true);
         });
 
+        // Подсказка «Нужно внутри» у шалкеров и мешочков в открытом окне
+        com.aell.layerlist.storage.NeededInside.register();
+
         // Party: приглашения в чате и ссылка «Принять участие» (без сервера)
         com.aell.layerlist.party.PartyChat.init();
+
+        // К этому времени настройки обоих модов уже прочитаны
+        net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents.CLIENT_STARTED.register(
+                client -> com.aell.layerlist.config.LayerListSettings.handOverHotkeys());
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             LayerCountManager.getInstance().onClientTick(client);
@@ -172,19 +183,31 @@ public class LayerListClient implements ClientModInitializer
             com.aell.layerlist.storage.StockArea.onClientTick(client);
             com.aell.layerlist.storage.AllChestsSearch.tick(client);
             StorageSearch.getInstance().onClientTick(client);
+            // Режим «только лишнее» решается до проверки блоков: она в тот же тик подхватывает его состояние
+            com.aell.layerlist.ghost.DigClear.onClientTick(client);
             LayerVerifier.getInstance().onClientTick(client);
+            com.aell.layerlist.ghost.PartyGhosts.onClientTick(client);
             com.aell.layerlist.ghost.InventoryGhosts.onClientTick(client);
+
+            if (client.level == null)
+            {
+                com.aell.layerlist.ghost.GhostMeshes.outOfWorld();
+            }
             com.aell.layerlist.ghost.GhostSupport.onClientTick(client);
             com.aell.layerlist.ghost.EntityOverlay.onClientTick(client);
             com.aell.layerlist.hud.TransferButton.onClientTick(client);
             ShelfIndex.getInstance().onClientTick(client);
             ForeignSuppressor.onClientTick(client);
+            com.aell.layerlist.easyplace.EasyPlaceModule.onClientTick(client);
             AutoPlaceState.onClientTick(client);
             com.aell.layerlist.easyplace.PoseAhead.onClientTick(client);
             ContainerClick.onClientTick(client);
             DeferredPlace.onClientTick(client);
             FollowUp.onClientTick(client);
             com.aell.layerlist.easyplace.SoilDig.onClientTick(client);
+            com.aell.layerlist.easyplace.IceWater.onClientTick(client);
+            // Клик мимо обработчика Litematica (клавиша Easy Place на ванильной ПКМ): пояснение «нет опоры» — здесь
+            com.aell.layerlist.easyplace.Notice.flush();
 
             if (client.level == null || ! LayerCountManager.getInstance().isHudEnabled())
             {

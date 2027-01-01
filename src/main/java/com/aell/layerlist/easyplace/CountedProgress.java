@@ -67,9 +67,7 @@ public final class CountedProgress
                 continue;
             }
 
-            BlockPos neighbour = pos.relative(direction);
-
-            if (MultifaceBlock.canAttachTo(level, direction, neighbour, level.getBlockState(neighbour)))
+            if (BlockFamilies.canAttach(level, pos, wanted, direction))
             {
                 return true;
             }

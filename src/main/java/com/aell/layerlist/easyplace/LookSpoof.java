@@ -22,7 +22,13 @@ public final class LookSpoof
 
         public boolean sameAs(Pose other)
         {
-            return this.yaw == other.yaw && this.pitch == other.pitch && this.sneak == other.sneak;
+            return this.sameAim(other) && this.sneak == other.sneak;
+        }
+
+        /** Сверяем только угол: присед живёт в отдельном пакете ввода. */
+        public boolean sameAim(Pose other)
+        {
+            return this.yaw == other.yaw && this.pitch == other.pitch;
         }
     }
 
@@ -48,9 +54,20 @@ public final class LookSpoof
 
     public static <T> T announced(LocalPlayer player, Pose pose, Supplier<T> body)
     {
+        return announced(player, pose, Pose.of(player), Pose.of(player), body);
+    }
+
+    /**
+     * То же, когда сервер знает не настоящий взгляд ({@link PoseAhead} держит подставленный угол).
+     *
+     * @param known что сервер знает сейчас
+     * @param back что он должен знать после клика
+     */
+    public static <T> T announced(LocalPlayer player, Pose pose, Pose known, Pose back, Supplier<T> body)
+    {
         Pose original = Pose.of(player);
 
-        if (pose.sameAs(original))
+        if (pose.sameAs(original) && pose.sameAim(known) && pose.sameAim(back))
         {
             return body.get();
         }
@@ -58,7 +75,7 @@ public final class LookSpoof
         float yawO = player.yRotO;
         float pitchO = player.xRotO;
 
-        announce(player, pose, original);
+        announce(player, pose, original.sneak(), known);
 
         try
         {
@@ -66,7 +83,8 @@ public final class LookSpoof
         }
         finally
         {
-            announce(player, original, pose);
+            announce(player, new Pose(back.yaw(), back.pitch(), original.sneak()), pose.sneak(), pose);
+            setLocal(player, original);
             player.yRotO = yawO;
             player.xRotO = pitchO;
         }
@@ -107,7 +125,7 @@ public final class LookSpoof
         }
     }
 
-    private static void announce(LocalPlayer player, Pose pose, Pose from)
+    private static void announce(LocalPlayer player, Pose pose, boolean sneakNow, Pose known)
     {
         setLocal(player, pose);
 
@@ -116,12 +134,12 @@ public final class LookSpoof
             return;
         }
 
-        if (pose.sneak() != from.sneak())
+        if (pose.sneak() != sneakNow)
         {
             player.connection.send(new ServerboundPlayerInputPacket(player.input.keyPresses));
         }
 
-        if (pose.yaw() != from.yaw() || pose.pitch() != from.pitch())
+        if (! pose.sameAim(known))
         {
             player.connection.send(new ServerboundMovePlayerPacket.Rot(pose.yaw(), pose.pitch(),
                     player.onGround(), player.horizontalCollision));

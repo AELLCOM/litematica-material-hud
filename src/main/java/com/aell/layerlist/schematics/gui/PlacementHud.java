@@ -253,6 +253,8 @@ public final class PlacementHud
     {
         private final @Nullable PlacementEditorScreen owner;
         private final TextInput[] fields = new TextInput[3];
+        /** Игрок менял текст поля с тех пор, как оно получило фокус: нетронутое ничего не применяет. */
+        private final boolean[] typed = new boolean[3];
         private final AxisNudge[] nudges = new AxisNudge[3];
         private final IconButton grab;
         private final IconButton toPlayer;
@@ -273,6 +275,8 @@ public final class PlacementHud
                 int a = axis;
                 TextInput input = new TextInput().maxLength(9).filter(c -> Character.isDigit(c) || c == '-');
                 input.onSubmit(text -> this.commit(a));
+                input.onFocus(() -> this.typed[a] = false);
+                input.onChange(text -> this.typed[a] = true);
                 this.fields[axis] = input;
                 this.nudges[axis] = new AxisNudge(axis, Tr.t("selection.nudge.tip"), sign -> this.nudge(a, sign * amount()));
                 this.widgets.add(input);
@@ -366,6 +370,13 @@ public final class PlacementHud
 
             if (this.owner == null)
             {
+                return;
+            }
+
+            // Схему могли сдвинуть колесом, «+/−» или инструментом — старое число из поля вернуло бы её назад
+            if (! this.typed[axis])
+            {
+                input.setFocused(false);
                 return;
             }
 
@@ -551,7 +562,7 @@ public final class PlacementHud
                 input.setEnabled(movable);
                 this.nudges[i].setEnabled(movable);
 
-                if (! input.focused() && ! text.equals(input.text()))
+                if (! (input.focused() && this.typed[i]) && ! text.equals(input.text()))
                 {
                     input.setText(text);
                 }

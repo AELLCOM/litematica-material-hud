@@ -135,7 +135,9 @@ public class ContainerObserver
             openedMenu = containerScreen.getMenu();
         }
 
-        if (activeMenu != null && openedMenu != activeMenu)
+        // Окно лишь перекрыто другим экраном (рецепт в REI, JEI, EMI) и не закрыто — привязку не отпускаем
+        if (activeMenu != null && openedMenu != activeMenu
+                && (mc.player == null || mc.player.containerMenu != activeMenu))
         {
             saveAndClearActive(mc);
         }
@@ -166,6 +168,7 @@ public class ContainerObserver
                 // Отметка «выбран для счёта» едет за записью на каноническую половину
                 if (! ender)
                 {
+                    StorageIndex.getInstance().sawHere(mc.level, activeScope, activePos);
                     ChosenStorages.getInstance().canonicalize(activeScope, activePos,
                             StorageIndex.physicalBlocks(mc, activePos));
                 }
@@ -176,7 +179,7 @@ public class ContainerObserver
                 }
             }
         }
-        else if (activeMenu != null && openedMenu == activeMenu)
+        else if (activeMenu != null)
         {
             record();
         }
@@ -250,6 +253,12 @@ public class ContainerObserver
         {
             return false;
         }
+    }
+
+    /** Окно этой записи сейчас открыто и пишется по этой клетке. */
+    static boolean isOpen(String scope, BlockPos pos)
+    {
+        return activeMenu != null && scope.equals(activeScope) && pos.equals(activePos);
     }
 
     public static void saveAndClearActive(Minecraft mc)

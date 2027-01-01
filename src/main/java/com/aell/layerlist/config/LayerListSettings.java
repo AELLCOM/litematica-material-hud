@@ -23,6 +23,7 @@ import com.aell.layerlist.shaded.ui.Ui;
 import com.aell.layerlist.shaded.ui.Values;
 import fi.dy.masa.litematica.data.DataManager;
 import fi.dy.masa.litematica.schematic.placement.SchematicPlacement;
+import fi.dy.masa.malilib.config.options.ConfigBoolean;
 import fi.dy.masa.malilib.render.GuiContext;
 import java.util.ArrayList;
 import java.util.List;
@@ -49,6 +50,41 @@ public final class LayerListSettings implements SettingsModel
     public static fi.dy.masa.malilib.config.options.ConfigHotkey epHotkey(fi.dy.masa.malilib.config.options.ConfigHotkey own)
     {
         return EP_SHARED.option(own.getName()) instanceof fi.dy.masa.malilib.config.options.ConfigHotkey shared ? shared : own;
+    }
+
+    /**
+     * Клавиши защит, назначенные здесь до установки Easy Place Fix+, переезжают к нему: окно показывает уже его клавиши,
+     * а две живые на одну защиту переключали бы её дважды. Зовётся один раз, когда игра запустилась.
+     */
+    public static void handOverHotkeys()
+    {
+        boolean moved = false;
+
+        for (fi.dy.masa.malilib.config.options.ConfigHotkey own : List.of(LayerListConfigs.TOGGLE_STRICT_SCHEMATIC,
+                LayerListConfigs.TOGGLE_DIG_GUARD))
+        {
+            fi.dy.masa.malilib.config.options.ConfigHotkey shared = epHotkey(own);
+
+            if (shared == own || own.getStringValue().isEmpty())
+            {
+                continue;
+            }
+
+            if (shared.getStringValue().isEmpty())
+            {
+                shared.setValueFromString(own.getStringValue());
+            }
+
+            own.setValueFromString("");
+            moved = true;
+        }
+
+        if (moved)
+        {
+            fi.dy.masa.malilib.event.InputEventHandler.getKeybindManager().updateUsedKeys();
+            new LayerListConfigs().save();
+            EP_SHARED.saveSibling();
+        }
     }
 
     /** Опция Easy Place — общая с Easy Place Fix+, если он стоит. */
@@ -190,6 +226,22 @@ public final class LayerListSettings implements SettingsModel
     {
         LayerListDefaults.resetEverything();
 
+        // Вкладка Easy Place правит объекты Easy Place Fix+, если он стоит, — сбрасываем и их
+        for (fi.dy.masa.malilib.config.IConfigBase own : LayerListConfigs.EP_OPTIONS)
+        {
+            if (EP_SHARED.option(own.getName()) instanceof fi.dy.masa.malilib.config.IConfigResettable shared)
+            {
+                shared.resetToDefault();
+            }
+        }
+
+        epHotkey(LayerListConfigs.TOGGLE_STRICT_SCHEMATIC).resetToDefault();
+        epHotkey(LayerListConfigs.TOGGLE_DIG_GUARD).resetToDefault();
+        EP_SHARED.saveSibling();
+        // Прозрачность голограмм и её грани лежат в настройках Litematica, но показаны в этом окне
+        GhostAlpha.resetToDefault();
+        GhostAlpha.save();
+
         for (LayerListApi.AddonTab addon : LayerListApi.getConfigTabs())
         {
             for (LayerListApi.AddonSection section : addon.sections())
@@ -220,6 +272,17 @@ public final class LayerListSettings implements SettingsModel
     public List<Model.HeaderButton> headerButtons()
     {
         List<Model.HeaderButton> buttons = new ArrayList<>();
+        // Идёт Party — первой кнопкой шапки, её цветом: ведёт в «Материалы» её схемы. Подпись — готовая строка
+        // (Strings.plain отдаёт незнакомый ключ как есть)
+        com.aell.layerlist.party.Parties.Active party = com.aell.layerlist.party.Parties.active();
+
+        if (party != null)
+        {
+            buttons.add(new Model.HeaderButton("Party #" + party.applied().number(), false,
+                    () -> com.aell.layerlist.schematics.gui.GuiSchematics.openMaterials(
+                            fi.dy.masa.malilib.util.GuiUtils.getCurrentScreen(), party.placement()),
+                    com.aell.layerlist.ui.Theme.PARTY));
+        }
 
         // «Схемы» — главный вход в модуль схем (вкладки-ссылки больше нет), выделен приглушённым акцентом
         buttons.add(new Model.HeaderButton("layerlist.gui.schematics", false,
@@ -420,7 +483,10 @@ public final class LayerListSettings implements SettingsModel
                 new Model.Section("layerlist.section.inside_container").add(
                         Model.Option.toggle("highlightInContainer",
                                         Values.of(LayerListConfigs.HIGHLIGHT_IN_CONTAINER))
-                                .swatch(() -> StorageSearch.paletteColor(1)))));
+                                .swatch(() -> StorageSearch.paletteColor(1)),
+                        Model.Option.toggle("highlightShulkersNeeded",
+                                        Values.of(LayerListConfigs.HIGHLIGHT_SHULKERS_NEEDED))
+                                .swatch(() -> Theme.GOLD))));
 
         tabs.add(new Model.Tab("layerlist.gui.tab_verification").add(
                 new Model.Section("layerlist.section.verify_mode").add(
@@ -546,7 +612,11 @@ public final class LayerListSettings implements SettingsModel
                                 .child().gate(LayerListSettings::leanGate),
                         Model.Option.toggle("sortTranslucent",
                                         Values.of(fi.dy.masa.litematica.config.Configs.Visuals.RENDER_ENABLE_TRANSLUCENT_RESORTING))
-                                .child().gate(LayerListSettings::opaqueGate)));
+                                .child().gate(LayerListSettings::opaqueGate)),
+                new Model.Section("layerlist.section.ghost_big").note("layerlist.section.ghost_big.note").add(
+                        // С 24.12.2026; рамка пунктиром — новое
+                        Model.Option.toggle("ghostBackground", Values.of(LayerListConfigs.GHOST_BACKGROUND)).dashed(),
+                        Model.Option.toggle("ghostFastFrame", Values.of(LayerListConfigs.GHOST_FAST_FRAME)).dashed()));
     }
 
     private static Model.Tab easyPlaceTab()
@@ -584,6 +654,10 @@ public final class LayerListSettings implements SettingsModel
                         Model.Option.toggle("easyPlaceFixWaterlogged",
                                         Values.of(EP_SHARED.bool(LayerListConfigs.EP_FIX_WATERLOGGED)))
                                 .gate(LayerListSettings::easyPlaceGate),
+                        // С 24.12.2026; рамка пунктиром — новое
+                        Model.Option.toggle("easyPlaceIceWater",
+                                        Values.of(EP_SHARED.bool(LayerListConfigs.EP_ICE_WATER)))
+                                .child().gate(LayerListSettings::iceWaterGate).dashed(),
                         Model.Option.toggle("easyPlaceStripLogs",
                                         Values.of(EP_SHARED.bool(LayerListConfigs.EP_STRIP_LOGS)))
                                 .gate(LayerListSettings::easyPlaceGate),
@@ -599,8 +673,7 @@ public final class LayerListSettings implements SettingsModel
                         Model.Option.toggle("easyPlaceDirtForGrass",
                                         Values.of(EP_SHARED.bool(LayerListConfigs.EP_DIRT_FOR_GRASS)))
                                 .gate(LayerListSettings::easyPlaceGate),
-                        // Только у Material HUD: в общий с Easy Place Fix+ список не входит
-                        Model.Option.toggle("easyPlaceEntities", Values.of(LayerListConfigs.EP_ENTITIES))
+                        Model.Option.toggle("easyPlaceEntities", Values.of(EP_SHARED.bool(LayerListConfigs.EP_ENTITIES)))
                                 .gate(LayerListSettings::easyPlaceGate)),
                 new Model.Section("layerlist.section.easy_place_digging")
                         .note("layerlist.section.easy_place_digging.note").add(
@@ -615,6 +688,9 @@ public final class LayerListSettings implements SettingsModel
                         Model.Option.toggle("easyPlaceDigGuardEasyPlaceOnly",
                                         Values.of(EP_SHARED.bool(LayerListConfigs.EP_DIG_GUARD_EP_ONLY)))
                                 .child().gate(LayerListSettings::digGuardGate),
+                        // Только у Material HUD (в общий с Easy Place Fix+ список не входит); рамка пунктиром — новое
+                        Model.Option.toggle("easyPlaceDigClear", Values.of(LayerListConfigs.EP_DIG_CLEAR))
+                                .child().gate(LayerListSettings::digGuardGate).dashed(),
                         Model.Option.toggle("easyPlaceAutoTool", Values.of(EP_SHARED.bool(LayerListConfigs.EP_AUTO_TOOL)))
                                 .gate(LayerListSettings::easyPlaceGate)),
                 new Model.Section("layerlist.section.easy_place_server")
@@ -626,9 +702,15 @@ public final class LayerListSettings implements SettingsModel
                                 .gate(LayerListSettings::easyPlaceGate),
                         Model.Option.toggle("easyPlaceNoTurn", Values.of(EP_SHARED.bool(LayerListConfigs.EP_NO_TURN)))
                                 .gate(LayerListSettings::easyPlaceGate),
+                        Model.Option.toggle("easyPlacePoseAhead", Values.of(EP_SHARED.bool(LayerListConfigs.EP_POSE_AHEAD)))
+                                .gate(LayerListSettings::easyPlaceGate),
                         Model.Option.toggle("easyPlaceVanillaServer",
                                         Values.of(EP_SHARED.bool(LayerListConfigs.EP_PLAIN_HITS)))
-                                .gate(LayerListSettings::easyPlaceGate)),
+                                .gate(LayerListSettings::easyPlaceGate),
+                        // С 20.12.2026; рамка пунктиром — новое
+                        Model.Option.toggle("easyPlaceNoAirPlace",
+                                        Values.of(EP_SHARED.bool(LayerListConfigs.EP_NO_AIR_PLACE)))
+                                .gate(LayerListSettings::noAirPlaceGate).dashed()),
                 new Model.Section("layerlist.section.easy_place_timings").add(
                         Model.Option.integer("easyPlaceConfirmWindow",
                                         Values.of(EP_SHARED.integer(LayerListConfigs.EP_CONFIRM_WINDOW)), Num.Scale.LINEAR)
@@ -750,6 +832,38 @@ public final class LayerListSettings implements SettingsModel
     {
         return EP_SHARED.bool(LayerListConfigs.EP_ENABLED).getBooleanValue() ? null
                 : new Model.Reason(text("gate.easy_place_off"), false);
+    }
+
+    /**
+     * «Не ставить блоки в воздух»: рядом стоит Easy Place Fix+ — движок ведёт он, и если он опции ещё не знает
+     * (сборка до 1.0.24), наш тумблер ничего бы не менял. Честнее показать его неактивным.
+     */
+    private static @Nullable Model.Reason noAirPlaceGate()
+    {
+        Model.Reason off = easyPlaceGate();
+
+        return off != null ? off : epfKnows(LayerListConfigs.EP_NO_AIR_PLACE);
+    }
+
+    /** «Лёд вместо воды» — часть «Заливать водой»: без неё воду мод не ставит вовсе. */
+    private static @Nullable Model.Reason iceWaterGate()
+    {
+        Model.Reason off = easyPlaceGate();
+
+        if (off == null && ! EP_SHARED.bool(LayerListConfigs.EP_FIX_WATERLOGGED).getBooleanValue())
+        {
+            off = new Model.Reason(text("gate.waterlog_off"), false);
+        }
+
+        return off != null ? off : epfKnows(LayerListConfigs.EP_ICE_WATER);
+    }
+
+    /** Easy Place Fix+ рядом, но этой опции ещё не знает — тумблер ничего бы не менял. */
+    private static @Nullable Model.Reason epfKnows(ConfigBoolean option)
+    {
+        return EasyPlaceModule.standalonePresent() && EP_SHARED.option(option.getName()) == null
+                ? new Model.Reason(text("gate.epf_outdated"), true)
+                : null;
     }
 
     private static @Nullable Model.Reason digGuardGate()

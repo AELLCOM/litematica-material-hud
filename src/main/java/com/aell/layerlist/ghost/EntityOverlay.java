@@ -139,7 +139,7 @@ public final class EntityOverlay
     {
         try
         {
-            return LayerListConfigs.GHOST_ENTITY_OVERLAY.getBooleanValue()
+            return LayerListConfigs.GHOST_ENTITY_OVERLAY.getBooleanValue() && ! DigClear.on()
                     && Configs.Visuals.ENABLE_RENDERING.getBooleanValue()
                     && Configs.Visuals.ENABLE_SCHEMATIC_RENDERING.getBooleanValue()
                     && Configs.Visuals.ENABLE_SCHEMATIC_OVERLAY.getBooleanValue()
@@ -172,7 +172,8 @@ public final class EntityOverlay
         for (SchematicEntities.Wanted wanted : SchematicEntities.collect(mc.level))
         {
             if (wanted.pos().distanceToSqr(mc.player.position()) > RANGE * RANGE
-                    || ! DataManager.getRenderLayerRange().isPositionWithinRange(wanted.blockPos()))
+                    || ! DataManager.getRenderLayerRange().isPositionWithinRange(wanted.blockPos())
+                    || ! com.aell.layerlist.compat.ZoneClip.shown(wanted.blockPos()))
             {
                 continue;
             }
@@ -180,7 +181,7 @@ public final class EntityOverlay
             // Нет голограммы (чанк схемы не собран, сущности скрыты) — подсвечивать нечего
             Entity ghost = SchematicEntities.ghost(world, wanted);
 
-            if (ghost == null || SchematicEntities.hiddenByInventory(ghost))
+            if (ghost == null || SchematicEntities.hiddenByInventory(ghost) || SchematicEntities.hiddenByParty(ghost))
             {
                 continue;
             }
@@ -206,6 +207,7 @@ public final class EntityOverlay
                 BlockState have = mc.level.getBlockState(pos);
 
                 if (have != need && have.canBeReplaced() && DataManager.getRenderLayerRange().isPositionWithinRange(pos)
+                        && com.aell.layerlist.compat.ZoneClip.shown(pos)
                         && ! (HiddenGhosts.any() && HiddenGhosts.hidden(need, have, pos, mc.level, world)))
                 {
                     under.add(need.getShape(world, pos).bounds().move(pos));

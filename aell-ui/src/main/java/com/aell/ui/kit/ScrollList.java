@@ -82,7 +82,8 @@ public class ScrollList<T> extends Widget
     private int selected = -1;
     private boolean focused;
     private boolean dragThumb;
-    private int dragGrab;
+    private double dragGrab;
+    private int dragFrom;
 
     public ScrollList(Renderer<T> renderer)
     {
@@ -430,7 +431,8 @@ public class ScrollList<T> extends Widget
                 }
 
                 this.dragThumb = true;
-                this.dragGrab = (int) click.y();
+                this.dragGrab = click.y();
+                this.dragFrom = this.scroll;
             }
 
             return true;
@@ -453,12 +455,14 @@ public class ScrollList<T> extends Widget
             return true;
         }
 
+        boolean twice = Kit.again(item, click);
+
         if (Kit.left(click) || Kit.right(click))
         {
             this.choose(index);
         }
 
-        if (Kit.left(click) && doubleClick)
+        if (Kit.left(click) && twice)
         {
             Vanilla.click();
             this.listener.activate(item, index);
@@ -491,10 +495,9 @@ public class ScrollList<T> extends Widget
             return false;
         }
 
-        int delta = (int) click.y() - this.dragGrab;
-        this.dragGrab = (int) click.y();
+        // От места, где взяли: по шажкам терялись бы доли, и бегунок отставал бы от курсора
         int span = Math.max(1, this.h - this.thumbHeight());
-        this.scroll += delta * this.maxScroll() / span;
+        this.scroll = this.dragFrom + (int) Math.round((click.y() - this.dragGrab) * this.maxScroll() / span);
         this.clampScroll();
 
         return true;

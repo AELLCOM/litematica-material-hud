@@ -285,7 +285,7 @@ final class PosterPainter
         }
 
         textMode(g);
-        g.setFont(mono(PLACEHOLDER_SIZE, false));
+        g.setFont(PngCard.readable(mono(PLACEHOLDER_SIZE, false), message));
         g.setColor(color(CanonPalette.TEXT_ON_DARK));
         String fitted = fit(g, message, WIDTH - 2 * MODEL_X);
         FontMetrics metrics = g.getFontMetrics();
@@ -295,7 +295,7 @@ final class PosterPainter
     private static void title(Graphics2D g, String title)
     {
         int width = WIDTH - 2 * PAD;
-        Font font = titleFont(g, title, width);
+        Font font = PngCard.readable(titleFont(g, title, width), title);
         boolean pixel = font.getFamily(Locale.ROOT).equals(pixel().getFamily(Locale.ROOT));
 
         g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, pixel
@@ -316,11 +316,13 @@ final class PosterPainter
         }
 
         textMode(g);
-        g.setFont(mono(SUBTITLE_SIZE, false));
-        FontMetrics metrics = g.getFontMetrics();
+        Font base = mono(SUBTITLE_SIZE, false);
+        FontMetrics metrics = g.getFontMetrics(base);
         int width = WIDTH - 2 * PAD;
         String separator = " · ";
         StringBuilder whole = new StringBuilder();
+        // Ширина — по кускам: чужой нашему шрифту кусок (название, ник) рисуется другим шрифтом
+        int total = Math.max(0, segments.size() - 1) * metrics.stringWidth(separator);
 
         for (Segment segment : segments)
         {
@@ -330,10 +332,12 @@ final class PosterPainter
             }
 
             whole.append(segment.text());
+            total += g.getFontMetrics(PngCard.readable(base, segment.text())).stringWidth(segment.text());
         }
 
-        if (metrics.stringWidth(whole.toString()) > width)
+        if (total > width)
         {
+            g.setFont(PngCard.readable(base, whole.toString()));
             g.setColor(color(CanonPalette.SUBTITLE));
             g.drawString(fit(g, whole.toString(), width), PAD, SUBTITLE_BASELINE);
             return;
@@ -345,29 +349,34 @@ final class PosterPainter
         {
             if (i > 0)
             {
+                g.setFont(base);
                 g.setColor(color(CanonPalette.OVERLINE));
                 g.drawString(separator, x, SUBTITLE_BASELINE);
                 x += metrics.stringWidth(separator);
             }
 
             Segment segment = segments.get(i);
+            g.setFont(PngCard.readable(base, segment.text()));
             g.setColor(color(segment.accent() ? CanonPalette.AMBER_TOP : CanonPalette.SUBTITLE));
             g.drawString(segment.text(), x, SUBTITLE_BASELINE);
-            x += metrics.stringWidth(segment.text());
+            x += g.getFontMetrics().stringWidth(segment.text());
         }
     }
 
     private static void footer(Graphics2D g, String note, String brand)
     {
         textMode(g);
-        g.setFont(mono(FOOTER_SIZE, false));
-        FontMetrics metrics = g.getFontMetrics();
+        Font base = mono(FOOTER_SIZE, false);
+        Font brandFont = PngCard.readable(base, brand);
+        FontMetrics metrics = g.getFontMetrics(brandFont);
         BufferedImage icon = icon();
         int brandWidth = metrics.stringWidth(brand) + (icon != null ? BRAND_ICON + 12 : 0);
 
+        g.setFont(PngCard.readable(base, note));
         g.setColor(color(CanonPalette.SUBTITLE));
         g.drawString(fit(g, note, WIDTH - 2 * PAD - brandWidth - 40), PAD, FOOTER_BASELINE);
 
+        g.setFont(brandFont);
         int right = WIDTH - PAD;
         g.setColor(color(CanonPalette.BADGE));
         g.drawString(brand, right - metrics.stringWidth(brand), FOOTER_BASELINE);

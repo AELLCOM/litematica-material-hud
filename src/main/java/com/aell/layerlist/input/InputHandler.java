@@ -213,6 +213,13 @@ public class InputHandler implements IKeybindProvider, IHotkeyCallback
                 return false;
             }
 
+            // Подсвечены все сундуки схемы: страницу панели поиск сейчас не берёт — сказать, а не писать «найдено N»
+            if (com.aell.layerlist.storage.AllChestsSearch.enabled())
+            {
+                Chat.notice(Chat.tr("layerlist.schematics.materials.toast.find_all_chests", Chat.WARN));
+                return true;
+            }
+
             List<MaterialListEntry> pageEntries = manager.getPageEntries();
 
             if (pageEntries.isEmpty())
@@ -288,7 +295,8 @@ public class InputHandler implements IKeybindProvider, IHotkeyCallback
             return true;
         }
 
-        return screen instanceof AbstractContainerScreen<?> && ! (screen.getFocused() instanceof EditBox);
+        // Не «фокус на EditBox»: у книги рецептов фокус на ней самой, а в поиске творческого инвентаря — ни на чём
+        return screen instanceof AbstractContainerScreen<?> && ! screen.isInputCaptured();
     }
 
     public static boolean isContainerScrollActive()

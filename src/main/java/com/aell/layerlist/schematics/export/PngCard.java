@@ -149,7 +149,7 @@ final class PngCard
         g.fillRect(0, 0, WIDTH, HEADER_H);
 
         String title = ExportText.t("sheet.title", data.title());
-        Font titleFont = titleFont(g, title);
+        Font titleFont = readable(titleFont(g, title), title);
         boolean pixel = titleFont.getFamily(Locale.ROOT).equals(pixel().getFamily(Locale.ROOT));
         g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, pixel
                 ? RenderingHints.VALUE_TEXT_ANTIALIAS_OFF
@@ -159,9 +159,10 @@ final class PngCard
         g.drawString(fit(g, title, WIDTH - 2 * PAD), PAD, 46);
 
         textMode(g);
-        g.setFont(mono(14f, false));
+        String meta = ExportText.meta(data);
+        g.setFont(readable(mono(14f, false), meta));
         g.setColor(color(CanonPalette.SUBTITLE));
-        g.drawString(fit(g, ExportText.meta(data), WIDTH - 2 * PAD), PAD, 76);
+        g.drawString(fit(g, meta, WIDTH - 2 * PAD), PAD, 76);
 
         String summary = ExportText.summary(data);
 
@@ -170,7 +171,7 @@ final class PngCard
             summary += ExportText.t("png.page", page + 1, pages);
         }
 
-        g.setFont(mono(13f, false));
+        g.setFont(readable(mono(13f, false), summary));
         g.setColor(color(CanonPalette.TEXT_ON_DARK));
         g.drawString(fit(g, summary, WIDTH - 2 * PAD), PAD, 98);
     }
@@ -179,13 +180,18 @@ final class PngCard
     {
         int top = HEADER_H;
         textMode(g);
-        g.setFont(mono(11f, false));
+        Font font = mono(11f, false);
         g.setColor(color(CanonPalette.OVERLINE));
         int baseline = top + 20;
-        g.drawString(ExportText.t("png.col.item").toUpperCase(Locale.ROOT), NAME_X, baseline);
+        String item = ExportText.t("png.col.item").toUpperCase(Locale.ROOT);
+        g.setFont(readable(font, item));
+        g.drawString(item, NAME_X, baseline);
         String count = ExportText.t("png.col.count").toUpperCase(Locale.ROOT);
+        g.setFont(readable(font, count));
         g.drawString(count, COUNT_RIGHT - g.getFontMetrics().stringWidth(count), baseline);
-        g.drawString(ExportText.t("png.col.breakdown").toUpperCase(Locale.ROOT), BREAKDOWN_X, baseline);
+        String breakdown = ExportText.t("png.col.breakdown").toUpperCase(Locale.ROOT);
+        g.setFont(readable(font, breakdown));
+        g.drawString(breakdown, BREAKDOWN_X, baseline);
 
         g.setColor(withAlpha(CanonPalette.GRID, 0.45f));
         g.fillRect(PAD, top + COLUMNS_H - 1, WIDTH - 2 * PAD, 1);
@@ -203,7 +209,7 @@ final class PngCard
 
         textMode(g);
         int baseline = top + 26;
-        g.setFont(mono(15f, false));
+        g.setFont(readable(mono(15f, false), line.name()));
         g.setColor(color(CanonPalette.BADGE));
         g.drawString(fit(g, line.name(), COUNT_RIGHT - 110 - NAME_X), NAME_X, baseline);
 
@@ -212,7 +218,7 @@ final class PngCard
         g.setColor(color(coverage(line)));
         g.drawString(count, COUNT_RIGHT - g.getFontMetrics().stringWidth(count), baseline);
 
-        g.setFont(mono(13f, false));
+        g.setFont(readable(mono(13f, false), line.breakdown()));
         g.setColor(color(CanonPalette.TEXT_ON_DARK));
         g.drawString(fit(g, line.breakdown(), WIDTH - PAD - BREAKDOWN_X), BREAKDOWN_X, baseline);
     }
@@ -237,8 +243,7 @@ final class PngCard
         g.fillRect(PAD, top, WIDTH - 2 * PAD, 1);
 
         textMode(g);
-        g.setFont(mono(12f, false));
-        FontMetrics metrics = g.getFontMetrics();
+        Font font = mono(12f, false);
         int baseline = top + 27;
         int x = PAD;
 
@@ -251,12 +256,14 @@ final class PngCard
             g.fill(new Ellipse2D.Float(x, baseline - 9, 9, 9));
             x += 15;
             g.setColor(color(CanonPalette.OVERLINE));
+            g.setFont(readable(font, labels[i]));
             g.drawString(labels[i], x, baseline);
-            x += metrics.stringWidth(labels[i]) + 18;
+            x += g.getFontMetrics().stringWidth(labels[i]) + 18;
         }
 
         String brand = pages > 1 ? ExportText.t("png.brand") + " · " + (page + 1) + "/" + pages : ExportText.t("png.brand");
-        g.drawString(brand, WIDTH - PAD - metrics.stringWidth(brand), baseline);
+        g.setFont(readable(font, brand));
+        g.drawString(brand, WIDTH - PAD - g.getFontMetrics().stringWidth(brand), baseline);
     }
 
     private static void icon(Graphics2D g, byte @Nullable [] png, int x, int y)
@@ -347,6 +354,15 @@ final class PngCard
 
         // Знаков, которых нет в пиксельном шрифте (иероглифы в названии), — моноширинным
         return mono(20f, true);
+    }
+
+    /**
+     * Шрифт для строки: наш, если в нём есть все её знаки, иначе логический Java того же начертания и кегля — у него
+     * есть системная подстановка (названия на китайском, японском, корейском в наших ttf пустые квадраты).
+     */
+    static Font readable(Font font, String text)
+    {
+        return font.canDisplayUpTo(text) == -1 ? font : new Font(Font.DIALOG, font.getStyle(), font.getSize());
     }
 
     private static void textMode(Graphics2D g)
