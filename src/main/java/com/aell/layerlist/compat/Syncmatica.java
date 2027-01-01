@@ -31,7 +31,21 @@ public final class Syncmatica
      * @param downloading качается сейчас
      */
     public record Remote(Object handle, String name, String file, String owner, BlockPos origin, String dimension,
-            boolean rendered, boolean fileReady, boolean downloading) {}
+            boolean rendered, boolean fileReady, boolean downloading)
+    {
+        /** Та же схема сервера и после скачивания или загрузки: иначе с каждой сменой состояния слетал бы выбор в списке. */
+        @Override
+        public boolean equals(Object other)
+        {
+            return other instanceof Remote remote && this.handle.equals(remote.handle);
+        }
+
+        @Override
+        public int hashCode()
+        {
+            return this.handle.hashCode();
+        }
+    }
 
     private Syncmatica() {}
 

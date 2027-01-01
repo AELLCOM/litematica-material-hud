@@ -136,7 +136,7 @@ final class PaletteChooser
                     Vanilla.click();
                     choose(this.values.get(i));
 
-                    if (doubleClick)
+                    if (Kit.again(this.values.get(i), click))
                     {
                         this.export.run();
                     }

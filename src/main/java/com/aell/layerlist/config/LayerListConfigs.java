@@ -69,6 +69,7 @@ public class LayerListConfigs implements IConfigHandler
     public static final ConfigBoolean SKIP_ITEMS_IN_INVENTORY = new ConfigBoolean("skipItemsInInventory", true);
     public static final ConfigBoolean HIGHLIGHT_BOXES        = new ConfigBoolean("highlightBoxes", false);
     public static final ConfigBoolean HIGHLIGHT_IN_CONTAINER = new ConfigBoolean("highlightInContainer", true);
+    public static final ConfigBoolean HIGHLIGHT_SHULKERS_NEEDED = new ConfigBoolean("highlightShulkersNeeded", true);
     public static final ConfigBoolean HIGHLIGHT_LABELS       = new ConfigBoolean("highlightLabels", true);
     public static final ConfigBoolean HUD_CUSTOM_POSITION    = new ConfigBoolean("hudCustomPosition", false);
     public static final ConfigBoolean HUD_BESIDE_CONTAINER   = new ConfigBoolean("hudBesideContainer", true);
@@ -109,11 +110,16 @@ public class LayerListConfigs implements IConfigHandler
     public static final ConfigBoolean GHOST_SUPPORT_FROM_LAYERS = new ConfigBoolean("ghostSupportFromLayers", false);
     /** С 1.0.22: у редстоуна, рельсов и нити — только контур оверлея, без заливки (иначе узор не виден). */
     public static final ConfigBoolean GHOST_FLAT_NO_FILL     = new ConfigBoolean("ghostFlatNoFill", true);
+    /** С 24.12.2026: голограммы собираются в своих потоках, а не на потоке рендера ({@code ghost.GhostMeshes}). */
+    public static final ConfigBoolean GHOST_BACKGROUND       = new ConfigBoolean("ghostBackground", false);
+    public static final ConfigBoolean GHOST_FAST_FRAME       = new ConfigBoolean("ghostFastFrame", true);
     public static final ConfigBoolean COUNT_ENTITIES         = new ConfigBoolean("countEntities", true);
 
     public static final ConfigBoolean EP_ENABLED             = new ConfigBoolean("easyPlaceFix", true);
     public static final ConfigBoolean EP_FIX_LIT              = new ConfigBoolean("easyPlaceFixLit", true);
     public static final ConfigBoolean EP_FIX_WATERLOGGED      = new ConfigBoolean("easyPlaceFixWaterlogged", true);
+    /** С 24.12.2026: воду дают не ведром, а льдом — поставить, сломать, поставить блок в готовую воду. */
+    public static final ConfigBoolean EP_ICE_WATER            = new ConfigBoolean("easyPlaceIceWater", false);
     public static final ConfigBoolean EP_FIX_FILLING          = new ConfigBoolean("easyPlaceFixFilling", false);
     public static final ConfigBoolean EP_SKIP_WRONG           = new ConfigBoolean("easyPlaceSkipWrongState", true);
     public static final ConfigBoolean EP_ONLY_SCHEMATIC       = new ConfigBoolean("easyPlaceOnlySchematic", true);
@@ -127,6 +133,8 @@ public class LayerListConfigs implements IConfigHandler
     public static final ConfigBoolean EP_FINISH_TOOLS         = new ConfigBoolean("easyPlaceFinishTools", true);
     public static final ConfigBoolean EP_PLAIN_HITS           = new ConfigBoolean("easyPlaceVanillaServer", false);
     public static final ConfigBoolean EP_NO_TURN              = new ConfigBoolean("easyPlaceNoTurn", false);
+    /** С 20.12.2026: клик установки — только по грани настоящего блока рядом; клетка без соседей ждёт. */
+    public static final ConfigBoolean EP_NO_AIR_PLACE         = new ConfigBoolean("easyPlaceNoAirPlace", false);
     public static final ConfigBoolean EP_POSE_AHEAD           = new ConfigBoolean("easyPlacePoseAhead", false);
     public static final ConfigBoolean EP_DEBUG                = new ConfigBoolean("easyPlaceDebug", false);
     public static final ConfigBoolean EP_JITTER              = new ConfigBoolean("easyPlaceJitter", false);
@@ -139,6 +147,12 @@ public class LayerListConfigs implements IConfigHandler
     public static final ConfigBoolean EP_REPLACE_SOIL        = new ConfigBoolean("easyPlaceReplaceSoil", false);
     public static final ConfigBoolean EP_DIRT_FOR_GRASS      = new ConfigBoolean("easyPlaceDirtForGrass", false);
     public static final ConfigBoolean EP_ENTITIES            = new ConfigBoolean("easyPlaceEntities", true);
+    /**
+     * «Показывать только лишнее»: пока действует «Не копать лишнего», голограмма схемы не рисуется,
+     * а подсвечиваются только блоки, которые нужно убрать. Опция только у Material HUD: в {@link #EP_OPTIONS}
+     * её нет, поэтому Easy Place Fix+ о ней не знает и не получает её.
+     */
+    public static final ConfigBoolean EP_DIG_CLEAR           = new ConfigBoolean("easyPlaceDigClear", false);
     public static final ConfigInteger EP_PLACE_RATE          = new ConfigInteger("easyPlaceBlocksPerSecond", 10, 1, 20);
     public static final ConfigInteger EP_CONFIRM_WINDOW      = new ConfigInteger("easyPlaceConfirmWindow", 300, 0, 2000);
     public static final ConfigInteger EP_AUTOMATION_WINDOW   = new ConfigInteger("easyPlaceAutomationWindow", 1000, 0, 5000);
@@ -200,18 +214,18 @@ public class LayerListConfigs implements IConfigHandler
             SHOW_SEARCH_MARKERS, SEARCH_ITEM_FRAMES, SEARCH_FOLLOWS_PAGE,
             SKIP_ITEMS_IN_INVENTORY, SEARCH_RADIUS, SEARCH_ALL_CHESTS,
             HIGHLIGHT_BOXES, HIGHLIGHT_LABELS, HIGHLIGHT_DOT_SIZE, HIGHLIGHT_GLOW, HIGHLIGHT_OWN_COLOR, HIGHLIGHT_HUE,
-            COLORS_FROM_BLOCKS, HIGHLIGHT_IN_CONTAINER,
+            COLORS_FROM_BLOCKS, HIGHLIGHT_IN_CONTAINER, HIGHLIGHT_SHULKERS_NEEDED,
             ITEMS_PER_PAGE, REFRESH_INTERVAL, BLOCKS_PER_TICK, MATERIAL_CUTOFF, MATERIAL_CUTOFF_Y, UI_STYLE,
             HUD_SCALE, HUD_CUSTOM_POSITION, HUD_BESIDE_CONTAINER, HUD_DOCK_RIGHT, HUD_TRANSFER_BUTTON, HUD_TRANSFER_AUTO, HUD_TRANSFER_INSTANT, HUD_TRANSFER_AUTO_CLOSE, HUD_TRANSFER_SHULKERS, SETTINGS_FULLSCREEN, CHAT_MESSAGES,
             VERIFY_ENABLED, VERIFY_MISSING, VERIFY_WRONG_BLOCK, VERIFY_WRONG_STATE, VERIFY_EXTRA,
             VERIFY_SEE_THROUGH, VERIFY_FILL, VERIFY_DRAW_RANGE, VERIFY_MAX_MARKERS,
-            EP_ENABLED, EP_FIX_LIT, EP_FIX_WATERLOGGED, EP_FIX_FILLING,
+            EP_ENABLED, EP_FIX_LIT, EP_FIX_WATERLOGGED, EP_ICE_WATER, EP_FIX_FILLING,
             EP_SKIP_WRONG, EP_ONLY_SCHEMATIC, EP_GIVE_UP_REFUSED, EP_STRICT_SCHEMATIC, EP_STRICT_BLOCK, EP_OPEN_CONTAINERS,
             EP_STRIP_LOGS, EP_FINISH_TOOLS,
-            EP_PLAIN_HITS, EP_NO_TURN, EP_POSE_AHEAD,
-            EP_JITTER, EP_DIG_GUARD, EP_DIG_GUARD_OUTSIDE, EP_DIG_GUARD_CORRECT, EP_DIG_GUARD_EP_ONLY, EP_AUTO_TOOL, EP_REPLACE_SOIL, EP_DIRT_FOR_GRASS, EP_ENTITIES,
+            EP_PLAIN_HITS, EP_NO_TURN, EP_NO_AIR_PLACE, EP_POSE_AHEAD,
+            EP_JITTER, EP_DIG_GUARD, EP_DIG_GUARD_OUTSIDE, EP_DIG_GUARD_CORRECT, EP_DIG_GUARD_EP_ONLY, EP_AUTO_TOOL, EP_REPLACE_SOIL, EP_DIRT_FOR_GRASS, EP_ENTITIES, EP_DIG_CLEAR,
             VERIFY_SHELVES, SHELF_SHOW_EMPTY, GHOST_LEAN_INNER_SIDES, GHOST_INVENTORY_ONLY, GHOST_SHOW_MOBS, GHOST_HIDE_PORTALS, GHOST_ENTITY_OVERLAY,
-            GHOST_HIDE_UNSUPPORTED, GHOST_SUPPORT_FROM_LAYERS, GHOST_FLAT_NO_FILL,
+            GHOST_HIDE_UNSUPPORTED, GHOST_SUPPORT_FROM_LAYERS, GHOST_FLAT_NO_FILL, GHOST_BACKGROUND, GHOST_FAST_FRAME,
             EP_DEBUG, EP_PLACE_RATE, EP_CONFIRM_WINDOW, EP_AUTOMATION_WINDOW, LOCKED_HOTBAR_SLOTS)
             .addAll(SchematicsConfig.OPTIONS)
             .build();
@@ -223,10 +237,10 @@ public class LayerListConfigs implements IConfigHandler
      */
     public static final List<IConfigBase> EP_OPTIONS = ImmutableList.of(
             EP_ENABLED, EP_SKIP_WRONG, EP_ONLY_SCHEMATIC, EP_GIVE_UP_REFUSED, EP_STRICT_SCHEMATIC, EP_STRICT_BLOCK,
-            EP_FIX_LIT, EP_FIX_WATERLOGGED, EP_FIX_FILLING,
+            EP_FIX_LIT, EP_FIX_WATERLOGGED, EP_ICE_WATER, EP_FIX_FILLING,
             EP_STRIP_LOGS, EP_FINISH_TOOLS, EP_OPEN_CONTAINERS,
-            EP_PLAIN_HITS, EP_NO_TURN, EP_POSE_AHEAD,
-            EP_JITTER, EP_DIG_GUARD, EP_DIG_GUARD_OUTSIDE, EP_DIG_GUARD_CORRECT, EP_DIG_GUARD_EP_ONLY, EP_AUTO_TOOL, EP_REPLACE_SOIL, EP_DIRT_FOR_GRASS, EP_PLACE_RATE,
+            EP_PLAIN_HITS, EP_NO_TURN, EP_NO_AIR_PLACE, EP_POSE_AHEAD,
+            EP_JITTER, EP_DIG_GUARD, EP_DIG_GUARD_OUTSIDE, EP_DIG_GUARD_CORRECT, EP_DIG_GUARD_EP_ONLY, EP_AUTO_TOOL, EP_REPLACE_SOIL, EP_DIRT_FOR_GRASS, EP_ENTITIES, EP_PLACE_RATE,
             EP_CONFIRM_WINDOW, EP_AUTOMATION_WINDOW, EP_DEBUG);
 
     public static final List<ConfigHotkey> HOTKEYS = ImmutableList.<ConfigHotkey>builder().add(
@@ -237,6 +251,11 @@ public class LayerListConfigs implements IConfigHandler
             .build();
 
     public static boolean HUD_ENABLED = LayerListDefaults.HUD_ENABLED;
+    /**
+     * «Внутренние грани» Litematica включил режим «только блоки из инвентаря» — выключая режим, вернуть их. Пишется в
+     * файл: обе настройки переживают перезапуск, значит и эта отметка должна.
+     */
+    public static boolean GHOST_INNER_SIDES_BY_MODE;
 
     public static int HUD_POS_X = LayerListDefaults.HUD_POS_X;
     public static int HUD_POS_Y = LayerListDefaults.HUD_POS_Y;
@@ -253,6 +272,8 @@ public class LayerListConfigs implements IConfigHandler
             if (element != null && element.isJsonObject())
             {
                 JsonObject root = element.getAsJsonObject();
+                // До опций: чтение режима может сразу позвать его переключение, а оно смотрит на отметку
+                GHOST_INNER_SIDES_BY_MODE = JsonUtils.getBooleanOrDefault(root, "ghost_inner_sides_by_mode", false);
                 ConfigUtils.readConfigBase(root, "Options", OPTIONS);
                 migrateUiStyle(root);
                 ConfigUtils.readConfigBase(root, "Hotkeys", HOTKEYS);
@@ -305,6 +326,7 @@ public class LayerListConfigs implements IConfigHandler
             ConfigUtils.writeConfigBase(root, "Hotkeys", HOTKEYS);
             root.addProperty("settings_revision", SETTINGS_REVISION);
             root.addProperty("hud_enabled", HUD_ENABLED);
+            root.addProperty("ghost_inner_sides_by_mode", GHOST_INNER_SIDES_BY_MODE);
             root.addProperty("hud_pos_x", HUD_POS_X);
             root.addProperty("hud_pos_y", HUD_POS_Y);
             JsonUtils.writeJsonToFile(root, new File(dir, CONFIG_FILE_NAME).toPath());

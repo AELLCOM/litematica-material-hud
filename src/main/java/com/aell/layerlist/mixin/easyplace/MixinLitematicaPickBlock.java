@@ -189,13 +189,16 @@ public abstract class MixinLitematicaPickBlock
     /** Первый слот с тем же предметом без учёта прочих компонентов: хотбар, затем рюкзак; −1 — нет. */
     private static int layerlist$looseSlot(Inventory inventory, ItemStack wanted)
     {
-        boolean data = com.aell.layerlist.core.DataItems.hasData(wanted);
+        // У вида бывают данные (флаг, ваза, голова, свет) — берём только с теми же: обычному флагу узорный не годится
+        boolean data = com.aell.layerlist.core.DataItems.canCarry(wanted);
 
         for (int slot = 0; slot < 36; ++slot)
         {
             ItemStack stack = inventory.getItem(slot);
 
-            if (! stack.isEmpty() && (data ? ItemData.same(stack, wanted) : stack.is(wanted.getItem())))
+            // Шалкер с вещами и улей с пчёлами — не «такой же блок»: ушли бы в постройку вместе с содержимым
+            if (! stack.isEmpty() && ! ItemData.filled(stack)
+                    && (data ? ItemData.same(stack, wanted) : stack.is(wanted.getItem())))
             {
                 return slot;
             }

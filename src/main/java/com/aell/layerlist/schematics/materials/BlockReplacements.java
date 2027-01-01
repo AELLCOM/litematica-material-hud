@@ -72,6 +72,8 @@ import org.slf4j.LoggerFactory;
  * Для каждого региона запоминается исходная палитра — состояния из файла по номерам. Текущая палитра
  * всегда считается от исходной и набора замен «исходный блок → новый блок», а не цепочкой правок:
  * откат A не трогает клеток, где B было изначально, и возвращает ровно исходные состояния.
+ * Отключённый блок в наборе — замена на воздух; замена, что стояла до отключения, лежит рядом ({@code kept}), и
+ * «Включить» возвращает её, а не блок из файла.
  *
  * <h2>Отключение на слое (1.0.12)</h2>
  * Палитрой его не сделать — блок пропадает не везде, а на одном горизонтальном слое схемы. Поэтому здесь
@@ -244,6 +246,8 @@ public final class BlockReplacements
         /** Имя региона → контейнер и его исходная палитра (номер → состояние из файла). */
         private final Map<String, Region> regions = new HashMap<>();
         private Map<Block, Block> applied = Map.of();
+        /** Отключённый исходный блок → замена, что стояла до отключения: её вернёт «Включить». */
+        private Map<Block, Block> kept = Map.of();
         private String signature = "";
         private int generation;
         /** Кеш {@link #disabledStates}: для какой правки ({@code generation}) посчитан. */
@@ -292,15 +296,18 @@ public final class BlockReplacements
     private static final class Changes
     {
         private final Map<Block, Block> map;
+        /** Замены отключённых блоков: исходный → тот, что вернуть. */
+        private final Map<Block, Block> kept;
         private final Map<Block, Set<Integer>> layers;
         /** Отключённые сущности (предметы строк). */
         private final Set<Item> entities;
         /** Правка тронула сущности — блоков в итоге может и не быть. */
         private boolean entitiesTouched;
 
-        private Changes(Map<Block, Block> map, Map<Block, Set<Integer>> layers, Set<Item> entities)
+        private Changes(Map<Block, Block> map, Map<Block, Block> kept, Map<Block, Set<Integer>> layers, Set<Item> entities)
         {
             this.map = new LinkedHashMap<>(map);
+            this.kept = new LinkedHashMap<>(kept);
             this.layers = new LinkedHashMap<>();
             layers.forEach((block, set) -> this.layers.put(block, new java.util.TreeSet<>(set)));
             this.entities = new LinkedHashSet<>(entities);
@@ -328,12 +335,19 @@ public final class BlockReplacements
     public static void onRead(LitematicaSchematic schematic)
     {
         boolean reread;
+        Live before;
 
         synchronized (LOCK)
         {
-            Live before = LIVE.remove(schematic);
+            before = LIVE.remove(schematic);
             reread = before != null && (! before.applied.isEmpty() || ! before.layers.isEmpty() || ! before.entities.isEmpty());
             ensureLocked(schematic);
+        }
+
+        // Party посчитана по прежним контейнерам этого объекта — считать заново (и без единой замены)
+        if (before != null)
+        {
+            Minecraft.getInstance().execute(() -> com.aell.layerlist.party.Parties.reread(schematic));
         }
 
         // Перечитанный объект уже мог стоять в размещениях — их голограммы надо перестроить
@@ -560,6 +574,16 @@ public final class BlockReplacements
         }
     }
 
+    /** Замены отключённых блоков схемы: исходный блок → тот, что вернёт «Включить». Любой поток. */
+    public static Map<Block, Block> kept(@Nullable LitematicaSchematic schematic)
+    {
+        synchronized (LOCK)
+        {
+            Live live = schematic == null ? null : LIVE.get(schematic);
+            return live == null ? Map.of() : live.kept;
+        }
+    }
+
     /** Счётчик правок палитры схемы: сменился — посчитанное по ней раньше устарело. */
     public static int generation(@Nullable LitematicaSchematic schematic)
     {
@@ -567,6 +591,62 @@ public final class BlockReplacements
         {
             Live live = schematic == null ? null : LIVE.get(schematic);
             return live == null ? 0 : live.generation;
+        }
+    }
+
+    /**
+     * Регион схемы, каким он прочитан из файла, — без замен и отключений игрока.
+     *
+     * @param palette  исходная палитра по номерам; номера за её концом — как в нынешней палитре
+     * @param cells    клетки, которым отключение на слое поставило воздух: номер клетки → исходный номер палитры
+     * @param entities исходный список сущностей региона; {@code null} — нынешний и есть исходный
+     */
+    public record Original(List<BlockState> palette, it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap cells,
+                           @Nullable List<LitematicaSchematic.EntityInfo> entities)
+    {
+        /** Исходное состояние под номером палитры. */
+        public BlockState state(ILitematicaBlockStatePalette current, int id)
+        {
+            return id >= 0 && id < this.palette.size() ? this.palette.get(id) : stateAt(current, id);
+        }
+    }
+
+    /**
+     * Регион {@code name}, каким он был в файле: основа Party делит исходную схему, а личные замены и отключения
+     * у каждого свои и по чату не передаются. {@code null} — правок у схемы нет, регион как есть. Копия: читать
+     * можно без замка, в том числе в фоне. Звать после {@link #ensure}.
+     */
+    public static @Nullable Original original(@Nullable LitematicaSchematic schematic, String name)
+    {
+        synchronized (LOCK)
+        {
+            Live live = schematic == null ? null : LIVE.get(schematic);
+
+            if (live == null)
+            {
+                return null;
+            }
+
+            LitematicaBlockStateContainer container = schematic.getSubRegionContainer(name);
+            Region region = live.regions.get(name);
+            // Регион пересобран Litematica после снимка — его нынешние клетки и есть исходные
+            List<BlockState> palette = region != null && region.container() == container
+                    ? List.copyOf(region.original()) : List.of();
+            LayerCells saved = live.layerCells.get(name);
+            var cells = new it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap();
+
+            if (saved != null && saved.container() == container)
+            {
+                cells.putAll(saved.cells());
+            }
+
+            // Исходный список годится, пока в схеме стоит тот список, при котором его сняли (свой или наш)
+            Map<String, List<LitematicaSchematic.EntityInfo>> map = entityMap(schematic);
+            List<LitematicaSchematic.EntityInfo> current = map == null ? null : map.get(name);
+            List<LitematicaSchematic.EntityInfo> entities = live.entityOriginal.containsKey(name)
+                    && live.entitySeen.get(name) == current ? live.entityOriginal.get(name) : null;
+
+            return new Original(palette, cells, entities);
         }
     }
 
@@ -778,8 +858,8 @@ public final class BlockReplacements
 
     /**
      * Отключить блок строки: в схеме он становится воздухом — голограммы, список и Easy Place его больше не
-     * видят. Файл схемы не меняется; вернуть — {@link #revertOne} (золотая кнопка строки) или {@link #revertAll}.
-     * Клиентский поток.
+     * видят. Файл схемы не меняется; вернуть — {@link #enable} (золотая кнопка строки) или {@link #revertAll}.
+     * Замена, что стояла на блоке, не забывается. Клиентский поток.
      */
     public static Outcome disable(LitematicaSchematic schematic, Item rowItem)
     {
@@ -806,6 +886,11 @@ public final class BlockReplacements
 
                 if (! current.defaultBlockState().isAir() && blockMakes(byBlock, current, rowItem))
                 {
+                    if (current != original)
+                    {
+                        changes.kept.put(original, current);
+                    }
+
                     map.put(original, Blocks.AIR);
                     changed.add(original);
                 }
@@ -1181,6 +1266,7 @@ public final class BlockReplacements
             Set<Block> changed = new LinkedHashSet<>(changes.map.keySet());
             changed.addAll(changes.layers.keySet());
             changes.map.clear();
+            changes.kept.clear();
             changes.layers.clear();
             changes.entitiesTouched = ! changes.entities.isEmpty();
             changes.entities.clear();
@@ -1308,11 +1394,8 @@ public final class BlockReplacements
 
             for (Block original : originals)
             {
-                Block current = changes.map.get(original);
-
-                if (current != null && current.defaultBlockState().isAir())
+                if (restore(changes, original))
                 {
-                    changes.map.remove(original);
                     changed.add(original);
                 }
             }
@@ -1477,29 +1560,54 @@ public final class BlockReplacements
      */
     public static Outcome enable(LitematicaSchematic schematic, Collection<Block> originals)
     {
+        return enable(schematic, originals, List.of());
+    }
+
+    /**
+     * Отключённый блок — снова в схему: той заменой, что стояла до отключения, иначе блоком из файла.
+     * {@code false} — он не отключён.
+     */
+    private static boolean restore(Changes changes, Block original)
+    {
+        if (! off(changes.map, original))
+        {
+            return false;
+        }
+
+        Block before = changes.kept.remove(original);
+
+        if (before == null)
+        {
+            changes.map.remove(original);
+        }
+        else
+        {
+            changes.map.put(original, before);
+        }
+
+        return true;
+    }
+
+    /**
+     * Вернуть исходными только блоки {@code originals} — все блоки одного предмета (факел и настенный факел).
+     * Клиентский поток.
+     */
+    public static Outcome revertBlocks(LitematicaSchematic schematic, Collection<Block> originals)
+    {
         return edit(schematic, map ->
         {
             List<Block> changed = new ArrayList<>();
 
             for (Block original : originals)
             {
-                Block current = map.get(original);
-
-                if (current != null && current.defaultBlockState().isAir())
+                if (map.remove(original) != null)
                 {
-                    map.remove(original);
                     changed.add(original);
                 }
             }
 
             return changed;
         });
-    }
-
-    /** Вернуть один исходный блок. Клиентский поток. */
-    public static Outcome revertOne(LitematicaSchematic schematic, Block original)
-    {
-        return edit(schematic, map -> map.remove(original) != null ? List.of(original) : List.of());
     }
 
     /** Правка набора замен: {@code change} меняет копию набора и возвращает затронутые исходные блоки. */
@@ -1531,7 +1639,7 @@ public final class BlockReplacements
             }
 
             capture(schematic, live);
-            Changes changes = new Changes(live.applied, live.layers, live.entities);
+            Changes changes = new Changes(live.applied, live.kept, live.layers, live.entities);
             changed = change.apply(changes);
 
             if (changed.isEmpty() && ! changes.entitiesTouched)
@@ -1540,8 +1648,10 @@ public final class BlockReplacements
             }
 
             changes.layers.values().removeIf(Set::isEmpty);
-            remember(file, changes.map, changes.layers, changes.entities);
-            touched = applyToFile(file, changes.map, changes.layers, changes.entities, schematic);
+            // Замену помним только пока блок отключён: откат и новая замена её отменяют
+            changes.kept.keySet().removeIf(block -> ! off(changes.map, block));
+            remember(file, changes.map, changes.kept, changes.layers, changes.entities);
+            touched = applyToFile(file, changes.map, changes.kept, changes.layers, changes.entities, schematic);
         }
 
         for (LitematicaSchematic one : touched)
@@ -1613,6 +1723,7 @@ public final class BlockReplacements
         Map<Block, Block> map = resolve(entry.blocks(), file);
         Map<Block, Set<Integer>> layers = resolveLayers(entry.layers(), file);
         live.entities = resolveItems(entry.entities(), file);
+        live.kept = Map.copyOf(resolve(entry.kept(), file));
 
         if (! live.entities.isEmpty())
         {
@@ -1948,7 +2059,7 @@ public final class BlockReplacements
     }
 
     /** Нижняя клетка региона по высоте, в координатах схемы (размер региона бывает отрицательным). */
-    private static int regionMinY(LitematicaSchematic schematic, String name)
+    static int regionMinY(LitematicaSchematic schematic, String name)
     {
         net.minecraft.core.BlockPos pos = schematic.getSubRegionPosition(name);
         net.minecraft.core.BlockPos size = schematic.getAreaSize(name);
@@ -1991,8 +2102,8 @@ public final class BlockReplacements
     }
 
     /** Наложить набор замен на все знакомые схемы этого файла (их бывает несколько). Те, что изменились. */
-    private static List<LitematicaSchematic> applyToFile(Path file, Map<Block, Block> map, Map<Block, Set<Integer>> layers,
-            Set<Item> entities, LitematicaSchematic first)
+    private static List<LitematicaSchematic> applyToFile(Path file, Map<Block, Block> map, Map<Block, Block> kept,
+            Map<Block, Set<Integer>> layers, Set<Item> entities, LitematicaSchematic first)
     {
         discoverLoadedSchematicsLocked();
 
@@ -2011,6 +2122,7 @@ public final class BlockReplacements
 
             capture(schematic, live);
             boolean changed = apply(schematic, live, map, layers);
+            live.kept = Map.copyOf(kept);
             live.entities = Set.copyOf(entities);
 
             // Правка игрока — клиентский поток; без мира сущности наложит settleEntities, когда мир будет
@@ -2079,7 +2191,8 @@ public final class BlockReplacements
     }
 
     /** Сохранить набор замен файла; пустой — убрать запись. Новая запись — с отпечатком файла, CRC — в фоне. */
-    private static void remember(Path file, Map<Block, Block> map, Map<Block, Set<Integer>> layers, Set<Item> entities)
+    private static void remember(Path file, Map<Block, Block> map, Map<Block, Block> kept,
+            Map<Block, Set<Integer>> layers, Set<Item> entities)
     {
         ReplacementStore store = ReplacementStore.get();
 
@@ -2095,13 +2208,15 @@ public final class BlockReplacements
 
         Map<String, String> ids = new LinkedHashMap<>();
         map.forEach((from, to) -> ids.put(ReplacementStates.id(from).toString(), ReplacementStates.id(to).toString()));
+        Map<String, String> keptIds = new LinkedHashMap<>();
+        kept.forEach((from, to) -> keptIds.put(ReplacementStates.id(from).toString(), ReplacementStates.id(to).toString()));
         Map<String, List<Integer>> layerIds = new LinkedHashMap<>();
         layers.forEach((block, set) -> layerIds.put(ReplacementStates.id(block).toString(), new ArrayList<>(new java.util.TreeSet<>(set))));
         ReplacementStore.Entry entry = store.entry(file);
 
         if (entry != null)
         {
-            store.put(file, entry.withChanges(ids, layerIds, entityIds));
+            store.put(file, entry.withChanges(ids, layerIds, entityIds, keptIds));
             return;
         }
 
@@ -2113,7 +2228,7 @@ public final class BlockReplacements
         }
 
         store.put(file, new ReplacementStore.Entry(print.size(), print.modified(), ReplacementStore.NO_CRC, ids, layerIds,
-                entityIds));
+                entityIds, keptIds));
         Util.ioPool().execute(() -> store.setCrc(file, print, ReplacementStore.crc(file)));
     }
 
@@ -2752,7 +2867,6 @@ public final class BlockReplacements
     private static void refresh(LitematicaSchematic schematic)
     {
         SchematicMaterials.forget(schematic);
-        SchematicEntities.forget();
         com.aell.layerlist.ghost.GhostSupport.markDirty();
         com.aell.layerlist.ghost.EntityOverlay.markDirty();
         com.aell.layerlist.storage.AllChestsSearch.recount();

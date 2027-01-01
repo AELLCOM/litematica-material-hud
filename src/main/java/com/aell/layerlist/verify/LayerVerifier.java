@@ -4,8 +4,11 @@ import com.aell.layerlist.api.CountScope;
 import com.aell.layerlist.api.LayerListApi;
 import com.aell.layerlist.config.LayerListConfigs;
 import com.aell.layerlist.easyplace.Potting;
+import com.aell.layerlist.easyplace.DigGuard;
+import com.aell.layerlist.ghost.DigClear;
 import com.aell.layerlist.ghost.GhostSupport;
 import com.aell.layerlist.ghost.InventoryGhosts;
+import com.aell.layerlist.ghost.PartyGhosts;
 import com.aell.layerlist.ghost.PortalGhosts;
 import com.aell.layerlist.shaded.ui.Strings;
 import fi.dy.masa.litematica.data.DataManager;
@@ -23,10 +26,12 @@ import it.unimi.dsi.fastutil.ints.IntArrayList;
 import it.unimi.dsi.fastutil.ints.IntOpenHashSet;
 import it.unimi.dsi.fastutil.longs.Long2ByteMap;
 import it.unimi.dsi.fastutil.longs.Long2ByteOpenHashMap;
+import it.unimi.dsi.fastutil.longs.LongArrayList;
 import it.unimi.dsi.fastutil.longs.LongIterator;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import it.unimi.dsi.fastutil.objects.ObjectIterator;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
@@ -78,6 +83,12 @@ public final class LayerVerifier
 
         public boolean isEnabled()
         {
+            // «Показывать только лишнее»: временно только то, что надо убрать; сохранённые настройки не трогаем
+            if (DigClear.on())
+            {
+                return this != MISSING;
+            }
+
             return switch (this)
             {
                 case MISSING -> LayerListConfigs.VERIFY_MISSING.getBooleanValue();
@@ -134,6 +145,15 @@ public final class LayerVerifier
 
     private boolean limitReached;
     private boolean announceResult;
+    /** Проверку запустил режим «только лишнее», а не игрок: режим выключился — проверка гаснет вместе с ним. */
+    private boolean autoStarted;
+    private int cleanVersion;
+    private int cleanRetryTicks;
+    /**
+     * Находки собраны без «пропущено» (режим «только лишнее»): там оно не показывается, а на большой недостроенной
+     * схеме заняло бы весь предел находок — лишнее и неверное за ним терялось бы молча.
+     */
+    private boolean skipMissing;
 
     private String signature = "";
 
@@ -162,6 +182,7 @@ public final class LayerVerifier
     private int inventoryVersion = -1;
     private boolean supportFilter;
     private boolean portalFilter;
+    private int partyVersion;
     private int rangeTicks;
     private BlockPos lastRenderOrigin = BlockPos.ZERO;
 
@@ -236,7 +257,8 @@ public final class LayerVerifier
         }
 
         StringBuilder builder = new StringBuilder();
-        boolean byInventory = InventoryGhosts.active();
+        // В режиме «только лишнее» фильтр по инвентарю не действует (как и в самих рамках): «лишние» — главное в нём
+        boolean byInventory = InventoryGhosts.active() && ! DigClear.on();
 
         for (Category category : CATEGORIES)
         {
@@ -263,6 +285,23 @@ public final class LayerVerifier
 
     public MutableComponent toggle()
     {
+        // «Показывать только лишнее» держит проверку сам: выключить её в нём нельзя (она тут же запустилась бы снова,
+        // а сообщение «выключена» было бы неправдой). Клавиша в режиме решает одно — останется ли проверка после него
+        if (this.enabled && DigClear.on())
+        {
+            // Проверка блоков выключена в настройках — остаться после режима ей нельзя: клавиша ничего не меняет,
+            // иначе тик тут же остановил бы проверку, а режим запустил бы её с нуля
+            if (! LayerListConfigs.VERIFY_ENABLED.getBooleanValue())
+            {
+                return Chat.tr("layerlist.message.verify_disabled", Chat.WARN);
+            }
+
+            this.autoStarted = ! this.autoStarted;
+
+            return this.autoStarted ? Chat.tr("layerlist.message.verify_clear_drop", Chat.DIM)
+                    : Chat.tr("layerlist.message.verify_clear_keep", Chat.OK);
+        }
+
         if (this.enabled)
         {
             this.stop();
@@ -306,7 +345,7 @@ public final class LayerVerifier
         }
 
         List<MutableComponent> parts = new ArrayList<>();
-        boolean byInventory = InventoryGhosts.active();
+        boolean byInventory = InventoryGhosts.active() && ! DigClear.on();
 
         for (Category category : CATEGORIES)
         {
@@ -338,6 +377,13 @@ public final class LayerVerifier
                     .append(Chat.tr("layerlist.message.verify_limit", Chat.WARN));
         }
 
+        // Незагруженное не сверялось — без этой приписки нули читаются как «всё построено»
+        if (! this.incompleteLayers.isEmpty())
+        {
+            out.append(Chat.text(" — ", Chat.DIM))
+                    .append(Chat.tr("layerlist.message.verify_unloaded", Chat.WARN));
+        }
+
         return out;
     }
 
@@ -346,6 +392,7 @@ public final class LayerVerifier
         this.enabled = false;
         this.limitReached = false;
         this.announceResult = false;
+        this.autoStarted = false;
         this.signature = "";
         this.volume = List.of();
         this.schematicBlocks = null;
@@ -379,14 +426,55 @@ public final class LayerVerifier
         this.entityMarks.clear();
     }
 
+    /**
+     * Режим «только лишнее» без участия игрока: тихо запустить проверку (без чата и без оглядки на выключатель
+     * проверки блоков и Ctrl+B) либо погасить ту, что запустил он сам. Сохранённые настройки проверки не меняются.
+     */
+    private void followDigClear(Minecraft mc)
+    {
+        if (DigClear.on())
+        {
+            if (this.enabled || mc.level == null || mc.player == null || --this.cleanRetryTicks > 0)
+            {
+                return;
+            }
+
+            // Нет схемы или у неё пустая область — повторить через секунду
+            this.cleanRetryTicks = 20;
+
+            if (SchematicWorldHandler.getSchematicWorld() == null || scanVolume().isEmpty())
+            {
+                return;
+            }
+
+            this.enabled = true;
+            this.autoStarted = true;
+            this.announceResult = false;
+            this.refreshLayers();
+            this.retarget(currentSignature());
+        }
+        else
+        {
+            this.cleanRetryTicks = 0;
+
+            if (this.autoStarted)
+            {
+                this.stop();
+            }
+        }
+    }
+
     public void onClientTick(Minecraft mc)
     {
+        this.followDigClear(mc);
+
         if (! this.enabled)
         {
             return;
         }
 
-        if (mc.level == null || mc.player == null || ! LayerListConfigs.VERIFY_ENABLED.getBooleanValue())
+        if (mc.level == null || mc.player == null
+                || (! LayerListConfigs.VERIFY_ENABLED.getBooleanValue() && ! this.autoStarted))
         {
             this.stop();
             return;
@@ -412,6 +500,8 @@ public final class LayerVerifier
             }
             else if (axisChanged)
             {
+                this.found.clear();
+                this.limitReached = false;
                 this.scannedLayers.clear();
                 this.incompleteLayers.clear();
                 this.recomputeVolumeBounds();
@@ -419,10 +509,13 @@ public final class LayerVerifier
             }
             else if (this.sliceChanged())
             {
+                this.trimToSlice();
                 this.refreshQueue(mc);
             }
 
-            if (this.incompleteLayers.isEmpty())
+            // Отсчёт — только когда очередь пройдена: повтор посреди прохода начинал бы её заново, и дальние слои
+            // огромной схемы не проверялись бы никогда
+            if (this.incompleteLayers.isEmpty() || this.isScanning())
             {
                 this.retryTicks = RETRY_INTERVAL;
             }
@@ -465,6 +558,26 @@ public final class LayerVerifier
             this.visibleDirty = true;
         }
 
+        // «Показывать только лишнее» включили или выключили — какие категории и какие клетки видны, меняется
+        if (DigClear.version() != this.cleanVersion)
+        {
+            this.cleanVersion = DigClear.version();
+            this.visibleDirty = true;
+
+            // Состав находок другой (с «пропущено» или без) — собрать заново той же областью
+            if (this.skipMissing != DigClear.on() && ! this.signature.isEmpty())
+            {
+                this.retarget(this.signature);
+            }
+        }
+
+        // Party: доля появилась, сменилась или размещение сдвинули — отмечаются только клетки показанного участника
+        if (PartyGhosts.version() != this.partyVersion)
+        {
+            this.partyVersion = PartyGhosts.version();
+            this.visibleDirty = true;
+        }
+
         if (this.visibleDirty || --this.rangeTicks <= 0
                 || ! mc.player.blockPosition().equals(this.lastRenderOrigin))
         {
@@ -473,6 +586,31 @@ public final class LayerVerifier
             this.visibleDirty = false;
             this.rebuildVisible(mc);
         }
+    }
+
+    /**
+     * Срез слоёв сменился: находки вне нового среза не нужны, а общий предел они занимали бы и дальше — новые слои
+     * остались бы без рамок. Слои с выброшенными находками проверяются заново, когда вернутся в срез.
+     */
+    private void trimToSlice()
+    {
+        // Предел уже обрезал неизвестно какие слои — пройти срез целиком заново
+        if (this.limitReached)
+        {
+            this.limitReached = false;
+            this.found.clear();
+            this.scannedLayers.clear();
+            this.incompleteLayers.clear();
+        }
+        else
+        {
+            this.found.keySet().removeIf((long key) ->
+                    ! this.withinLayers(BlockPos.getX(key), BlockPos.getY(key), BlockPos.getZ(key)));
+            this.scannedLayers.removeIf((int layer) -> layer < this.sliceMin() || layer > this.sliceMax());
+            this.incompleteLayers.removeIf((int layer) -> layer < this.sliceMin() || layer > this.sliceMax());
+        }
+
+        this.visibleDirty = true;
     }
 
     private void forget()
@@ -492,6 +630,7 @@ public final class LayerVerifier
     private void retarget(String newSignature)
     {
         this.signature = newSignature;
+        this.skipMissing = DigClear.on();
         this.volume = scanVolume();
         this.found.clear();
         this.scannedLayers.clear();
@@ -834,14 +973,29 @@ public final class LayerVerifier
 
         this.clearVisible();
 
-        boolean byInventory = InventoryGhosts.active();
-        boolean bySupport = GhostSupport.hideUnsupported() && mc.level != null;
-        boolean byPortals = PortalGhosts.active() && mc.level != null;
-        BlockGetter schematicView = byInventory || bySupport || byPortals
+        // «Показывать только лишнее»: голограммы нет, фильтры голограмм ни при чём — отмечаем только то, что убрать
+        boolean clean = DigClear.on() && mc.level != null;
+        boolean byInventory = ! clean && InventoryGhosts.active();
+        boolean bySupport = ! clean && GhostSupport.hideUnsupported() && mc.level != null;
+        boolean byPortals = ! clean && PortalGhosts.active() && mc.level != null;
+        boolean byParty = PartyGhosts.active();
+        BlockGetter schematicView = byInventory || bySupport || byPortals || clean
                 ? (this.schematicBlocks != null ? this.schematicBlocks : SchematicWorldHandler.getSchematicWorld())
                 : null;
+        WorldSchematic schematicWorld = clean ? SchematicWorldHandler.getSchematicWorld() : null;
+        // Опция общая с Easy Place Fix+ (читается через мост) — один раз на сборку, а не на каждую клетку
+        boolean guardsCorrect = clean && DigGuard.guardsCorrect();
         BlockPos.MutableBlockPos cell = new BlockPos.MutableBlockPos();
         ObjectIterator<Long2ByteMap.Entry> it = this.found.long2ByteEntrySet().fastIterator();
+        // Клетки в радиусе и квадраты расстояний до них по категориям: из них отберутся ближайшие
+        LongArrayList[] near = new LongArrayList[CATEGORIES.length];
+        IntArrayList[] distances = new IntArrayList[CATEGORIES.length];
+
+        for (int i = 0; i < CATEGORIES.length; ++i)
+        {
+            near[i] = new LongArrayList();
+            distances[i] = new IntArrayList();
+        }
 
         while (it.hasNext())
         {
@@ -857,6 +1011,23 @@ public final class LayerVerifier
             }
 
             Category category = CATEGORIES[entry.getByteValue()];
+
+            // Party (05.12.2026): клетку другого участника не отмечаем ни в одной категории — её голограммы у игрока
+            // нет, ставить и чинить её не ему. «Лишние» (в схеме пусто) остаются у всех: клетка ничья
+            if (byParty && PartyGhosts.hides(x, y, z))
+            {
+                continue;
+            }
+
+            // «Не копать лишнего» такую клетку не даст сломать (блок уже как в схеме с точностью до того, что
+            // установкой не задаётся) — убирать её не надо, не отмечаем
+            if (guardsCorrect && schematicView != null && schematicWorld != null
+                    && (category == Category.WRONG_BLOCK || category == Category.WRONG_STATE)
+                    && DigGuard.keepsCorrect(schematicView.getBlockState(cell.set(x, y, z)),
+                            mc.level.getBlockState(cell), cell, schematicWorld))
+            {
+                continue;
+            }
 
             if (byInventory && schematicView != null && ! shownByInventory(category, schematicView, mc, cell.set(x, y, z)))
             {
@@ -887,24 +1058,58 @@ public final class LayerVerifier
                 continue;
             }
 
-            List<BlockPos> list = this.visible.get(category);
-
-            if (list.size() >= limit)
-            {
-                continue;
-            }
-
             long dx = x - originX;
             long dy = y - originY;
             long dz = z - originZ;
+            long distanceSq = dx * dx + dy * dy + dz * dz;
 
-            if (dx * dx + dy * dy + dz * dz <= rangeSq)
+            if (distanceSq <= rangeSq)
             {
-                list.add(new BlockPos(x, y, z));
+                near[category.ordinal()].add(key);
+                distances[category.ordinal()].add((int) distanceSq);
             }
         }
 
-        this.rebuildEntities(mc, rangeSq, limit);
+        for (Category category : CATEGORIES)
+        {
+            addNearest(this.visible.get(category), near[category.ordinal()], distances[category.ordinal()], limit);
+        }
+
+        // Рамки сущностей — про «недостающее»; в режиме «только лишнее» их нет
+        if (! clean)
+        {
+            this.rebuildEntities(mc, rangeSq, limit);
+        }
+    }
+
+    /** Не больше {@code limit} клеток из {@code keys}, самые ближние: при переполнении дальние остаются без рамок. */
+    private static void addNearest(List<BlockPos> into, LongArrayList keys, IntArrayList distances, int limit)
+    {
+        int edge = Integer.MAX_VALUE;
+
+        if (keys.size() > limit)
+        {
+            int[] sorted = distances.toIntArray();
+            Arrays.sort(sorted);
+            edge = sorted[limit - 1];
+        }
+
+        for (int i = 0; i < keys.size(); ++i)
+        {
+            if (distances.getInt(i) < edge)
+            {
+                into.add(BlockPos.of(keys.getLong(i)));
+            }
+        }
+
+        // Клетки ровно на границе — пока есть место
+        for (int i = 0; i < keys.size() && into.size() < limit; ++i)
+        {
+            if (distances.getInt(i) == edge)
+            {
+                into.add(BlockPos.of(keys.getLong(i)));
+            }
+        }
     }
 
     /**
@@ -952,6 +1157,12 @@ public final class LayerVerifier
                 continue;
             }
 
+            // Party: сущность другого участника — как его клетки
+            if (PartyGhosts.hidesEntity(wanted.items(), pos))
+            {
+                continue;
+            }
+
             Category category = statuses.contains(SchematicEntities.Status.MISSING) ? Category.MISSING
                     : Category.WRONG_STATE;
             ++this.shown[category.ordinal()];
@@ -974,7 +1185,7 @@ public final class LayerVerifier
         // С фильтром по инвентарю «посчитана ли клетка» зависит от предметов на момент сборки, без опоры —
         // от соседей (поставили опору — держится и висящее рядом); точечная правка счётчиков разошлась бы
         // с ними — пересобрать целиком в этом же тике
-        if (InventoryGhosts.active() || GhostSupport.hideUnsupported())
+        if (DigClear.on() || InventoryGhosts.active() || GhostSupport.hideUnsupported() || PartyGhosts.active())
         {
             this.visibleDirty = true;
             return;
@@ -1197,7 +1408,18 @@ public final class LayerVerifier
             return null;
         }
 
-        return categoryAt(schematic, client);
+        // Ваза без узора (или с одним узором на всех сторонах), повёрнутая не как в схеме, — поставлена верно.
+        // Стороны стоящей вазы здесь не сверяются: проверка идёт в момент смены блока, когда черепки с сервера
+        // ещё не пришли, — сверка пометила бы «не тем состоянием» верно поставленную вазу и не сняла бы пометку
+        if (schematic != client && client.is(schematic.getBlock())
+                && com.aell.layerlist.easyplace.ItemData.potAnyFacing(schematicWorld, pos, schematic))
+        {
+            schematic = com.aell.layerlist.easyplace.ItemData.potFacingOf(schematic, client, true);
+        }
+
+        Category category = categoryAt(schematic, client);
+
+        return category == Category.MISSING && this.skipMissing ? null : category;
     }
 
     @Nullable

@@ -129,7 +129,7 @@ public final class TextInput extends Widget implements TextFocus.Target
     public void setText(String value)
     {
         String clean = this.clean(value == null ? "" : value);
-        this.text = clean.length() > this.maxLength ? clean.substring(0, this.maxLength) : clean;
+        this.text = cut(clean, this.maxLength);
         this.caret = this.text.length();
         this.anchor = this.caret;
         this.scrollPx = 0;
@@ -214,11 +214,29 @@ public final class TextInput extends Widget implements TextFocus.Target
             return;
         }
 
-        String piece = clean.length() > room ? clean.substring(0, room) : clean;
+        String piece = cut(clean, room);
         this.text = new StringBuilder(this.text).replace(start, end, piece).toString();
         this.caret = start + piece.length();
         this.anchor = this.caret;
         this.changed();
+    }
+
+    /** Начало строки не длиннее {@code length}; знак из двух половин (эмодзи) не рвётся. */
+    private static String cut(String value, int length)
+    {
+        if (value.length() <= length)
+        {
+            return value;
+        }
+
+        return value.substring(0, length > 0 && Character.isHighSurrogate(value.charAt(length - 1)) ? length - 1 : length);
+    }
+
+    /** Соседнее место курсора в сторону {@code dir}: знак из двух половин — один шаг. */
+    private int nextTo(int from, int dir)
+    {
+        return dir < 0 ? from <= 0 ? 0 : this.text.offsetByCodePoints(from, -1)
+                : from >= this.text.length() ? this.text.length() : this.text.offsetByCodePoints(from, 1);
     }
 
     /** Левый край выделения: курсор и якорь могут стоять в любом порядке. */
@@ -239,7 +257,8 @@ public final class TextInput extends Widget implements TextFocus.Target
 
         value.codePoints().forEach(c ->
         {
-            if (c >= ' ' && c != 0x7F && this.filter.test(c))
+            // Одинокая половина знака (обрезанный эмодзи из буфера) в имени файла роняет игру на Linux и macOS
+            if (c >= ' ' && c != 0x7F && (c < Character.MIN_SURROGATE || c > Character.MAX_SURROGATE) && this.filter.test(c))
             {
                 out.appendCodePoint(c);
             }
@@ -417,9 +436,9 @@ public final class TextInput extends Widget implements TextFocus.Target
 
         int width = 0;
 
-        for (int i = 0; i < shown.length(); ++i)
+        for (int i = 0; i < shown.length(); i += Character.charCount(shown.codePointAt(i)))
         {
-            int next = width + font.width(String.valueOf(shown.charAt(i)));
+            int next = width + font.width(Character.toString(shown.codePointAt(i)));
 
             // Ближе к левой половине буквы — курсор перед ней
             if (local < (width + next) / 2.0)
@@ -449,7 +468,7 @@ public final class TextInput extends Widget implements TextFocus.Target
 
         this.setFocused(true);
 
-        if (doubleClick)
+        if (Kit.again(this, click))
         {
             this.selectAll();
             return true;
@@ -541,7 +560,7 @@ public final class TextInput extends Widget implements TextFocus.Target
             }
             else
             {
-                this.caret = word ? this.wordEdge(this.caret, dir) : Ui.clamp(this.caret + dir, 0, this.text.length());
+                this.caret = word ? this.wordEdge(this.caret, dir) : this.nextTo(this.caret, dir);
             }
 
             if (! shift)
@@ -571,7 +590,7 @@ public final class TextInput extends Widget implements TextFocus.Target
             if (this.caret == this.anchor)
             {
                 int dir = code == InputConstants.KEY_BACKSPACE ? -1 : 1;
-                int edge = word ? this.wordEdge(this.caret, dir) : Ui.clamp(this.caret + dir, 0, this.text.length());
+                int edge = word ? this.wordEdge(this.caret, dir) : this.nextTo(this.caret, dir);
                 this.anchor = edge;
             }
 

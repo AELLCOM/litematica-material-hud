@@ -7,15 +7,20 @@ import fi.dy.masa.litematica.schematic.LitematicaSchematic;
 import fi.dy.masa.litematica.schematic.placement.SchematicPlacement;
 import fi.dy.masa.litematica.util.FileType;
 import fi.dy.masa.litematica.util.WorldUtils;
+import java.io.IOException;
 import java.lang.ref.WeakReference;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.InvocationTargetException;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.BasicFileAttributes;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.WeakHashMap;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import net.fabricmc.api.EnvType;
@@ -30,7 +35,8 @@ import org.slf4j.LoggerFactory;
 
 /**
  * Загрузка схемы в Litematica — её же методами и на клиентском потоке, как это делает её браузер
- * схем. Схема, которую Litematica уже знает (загружена или стоит в размещении), берётся как есть.
+ * схем. Схема, которую Litematica уже знает (загружена или стоит в размещении), берётся как есть,
+ * пока файл не переписан.
  *
  * <p>В {@code SchematicHolder} («Загруженные схемы» Litematica) загрузчик сам ничего не добавляет:
  * просмотр материалов не должен засорять её список и держать большие схемы в памяти. Если нужно
@@ -41,12 +47,19 @@ final class SchematicLoader
 {
     private static final Logger LOGGER = LoggerFactory.getLogger("layerlist/schematics");
     private static final long DEFER_MAX_MS = 500L;
+    /** Когда запущена игра: всё, что Litematica держит в памяти, прочитано позже. */
+    private static final long STARTED_AT = ProcessHandle.current().info().startInstant()
+            .map(Instant::toEpochMilli).orElseGet(System::currentTimeMillis);
+    /** Отметка «файл переписан»: не совпадает ни с одним настоящим. */
+    private static final Stamp OUTDATED = new Stamp(-1L, -1L);
     private static boolean tickRegistered;
 
     private final List<Deferred> deferred = new ArrayList<>();
 
     /** Свои загрузки — на слабых ссылках: держит схему только тот, кто ею пользуется. */
     private final Map<SchematicEntry, WeakReference<LitematicaSchematic>> loaded = new HashMap<>();
+    /** С какого состояния файла прочитана схема — по нему видно, что файл с тех пор переписан. */
+    private final Map<LitematicaSchematic, Stamp> stamps = new WeakHashMap<>();
 
     private @Nullable Constructor<LitematicaSchematic> fileConstructor;
     private boolean fileConstructorMissing;
@@ -184,6 +197,7 @@ final class SchematicLoader
             return new LoadedSchematic(entry, known);
         }
 
+        Stamp stamp = Stamp.of(entry.path());
         LitematicaSchematic schematic = this.read(entry, format);
         // Замены блоков файла (0.0.27): у .litematic/.schem/.nbt их уже наложил миксин чтения, у .schematic
         // (конвертация Schematica идёт мимо чтения файла Litematica) — здесь
@@ -191,23 +205,31 @@ final class SchematicLoader
         this.forgetCollected();
         this.loaded.put(entry, new WeakReference<>(schematic));
 
+        if (stamp != null)
+        {
+            this.stamps.put(schematic, stamp);
+        }
+
         return new LoadedSchematic(entry, schematic);
     }
 
     /** Уже загруженная схема этого файла: своя, из «Загруженных схем» или из размещений. */
     private @Nullable LitematicaSchematic known(SchematicEntry entry)
     {
+        Stamp now = Stamp.of(entry.path());
+        this.dropOutdated(entry.path(), now);
+
         WeakReference<LitematicaSchematic> ref = this.loaded.get(entry);
         LitematicaSchematic own = ref == null ? null : ref.get();
 
-        if (own != null)
+        if (own != null && this.current(own, now))
         {
             return own;
         }
 
         for (LitematicaSchematic schematic : SchematicHolder.getInstance().getAllSchematics())
         {
-            if (sameFile(schematic.getFile(), entry.path()))
+            if (sameFile(schematic.getFile(), entry.path()) && this.current(schematic, now))
             {
                 return schematic;
             }
@@ -217,13 +239,123 @@ final class SchematicLoader
         {
             LitematicaSchematic schematic = placement.getSchematic();
 
-            if (schematic != null && sameFile(schematic.getFile(), entry.path()))
+            if (schematic != null && sameFile(schematic.getFile(), entry.path()) && this.current(schematic, now))
             {
                 return schematic;
             }
         }
 
         return null;
+    }
+
+    /**
+     * Файл переписан (сохранили под тем же именем): всё, что прочитано с него раньше, больше не отдаём.
+     * Клиентский поток.
+     */
+    void overwritten(Path file)
+    {
+        for (LitematicaSchematic schematic : SchematicHolder.getInstance().getAllSchematics())
+        {
+            if (sameFile(schematic.getFile(), file))
+            {
+                this.stamps.put(schematic, OUTDATED);
+            }
+        }
+
+        for (SchematicPlacement placement : DataManager.getSchematicPlacementManager().getAllSchematicsPlacements())
+        {
+            LitematicaSchematic schematic = placement.getSchematic();
+
+            if (schematic != null && sameFile(schematic.getFile(), file))
+            {
+                this.stamps.put(schematic, OUTDATED);
+            }
+        }
+
+        this.loaded.keySet().removeIf(entry -> sameFile(entry.path(), file));
+        this.dropOutdated(file, Stamp.of(file));
+    }
+
+    /** Прочитана ли схема с того файла, что лежит на диске сейчас. Файла нет — берём то, что в памяти. */
+    private boolean current(LitematicaSchematic schematic, @Nullable Stamp now)
+    {
+        if (now == null)
+        {
+            return true;
+        }
+
+        Stamp then = this.stamps.get(schematic);
+
+        if (then != null)
+        {
+            return then.equals(now);
+        }
+
+        // Загрузила сама Litematica, когда — неизвестно: файл не менялся с запуска игры — значит, тот же
+        if (now.modified() > STARTED_AT)
+        {
+            return false;
+        }
+
+        this.stamps.put(schematic, now);
+
+        return true;
+    }
+
+    /**
+     * Заведомо прежние объекты переписанного файла — вон из «Загруженных схем»: иначе Litematica не примет туда
+     * новую и при загрузке размещений отдаст старую. Стоящие размещением не трогаем: вместе со схемой она убрала
+     * бы и его.
+     */
+    private void dropOutdated(Path file, @Nullable Stamp now)
+    {
+        if (now == null)
+        {
+            return;
+        }
+
+        SchematicHolder holder = SchematicHolder.getInstance();
+
+        for (LitematicaSchematic schematic : List.copyOf(holder.getAllSchematics()))
+        {
+            Stamp then = this.stamps.get(schematic);
+
+            if (then != null && ! then.equals(now) && sameFile(schematic.getFile(), file) && ! placed(schematic))
+            {
+                holder.removeSchematic(schematic);
+            }
+        }
+    }
+
+    private static boolean placed(LitematicaSchematic schematic)
+    {
+        for (SchematicPlacement placement : DataManager.getSchematicPlacementManager().getAllSchematicsPlacements())
+        {
+            if (placement.getSchematic() == schematic)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** Отпечаток файла: размер и время изменения. */
+    private record Stamp(long size, long modified)
+    {
+        static @Nullable Stamp of(Path file)
+        {
+            try
+            {
+                BasicFileAttributes attributes = Files.readAttributes(file, BasicFileAttributes.class);
+
+                return new Stamp(attributes.size(), attributes.lastModifiedTime().toMillis());
+            }
+            catch (IOException | RuntimeException error)
+            {
+                return null;
+            }
+        }
     }
 
     private LitematicaSchematic read(SchematicEntry entry, SchematicFormat format) throws SchematicReadException

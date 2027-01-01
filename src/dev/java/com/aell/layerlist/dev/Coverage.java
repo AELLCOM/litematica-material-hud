@@ -153,10 +153,15 @@ public final class Coverage
                 case "transferclose" -> JOBS.add(new TransferCloseTest());
                 case "nestedsearch" -> JOBS.add(new NestedSearchTest());
                 case "stockhud" -> JOBS.add(new StockHudTest());
+                case "havecolor" -> JOBS.add(new HaveColorTest());
                 case "issues" -> JOBS.add(new IssuesTest());
                 case "countformat" -> JOBS.add(new CountFormatTest());
                 case "escguard" -> JOBS.add(new EscGuardTest());
                 case "snow" -> JOBS.add(new SnowTest());
+                case "noair" -> JOBS.add(new NoAirTest());
+                case "icewater" -> JOBS.add(new IceWaterTest());
+                case "epfix" -> JOBS.add(new EngineFixesTest());
+                case "ghostmesh" -> JOBS.add(new GhostMeshTest());
                 case "bannertake" -> JOBS.add(new BannerTakeTest());
                 case "mobs" -> JOBS.add(new MobsTest());
                 case "portals" -> JOBS.add(new PortalsTest());
@@ -180,6 +185,7 @@ public final class Coverage
                 case "origin" -> JOBS.add(new OriginTest());
                 case "listbobby" -> JOBS.add(new ListBobbyTest());
                 case "listperf" -> JOBS.add(new ListPerfTest());
+                case "tickcost" -> JOBS.add(new TickCostTest());
                 case "v", "invaim" -> JOBS.add(new InvAimTest());
                 case "finish" -> JOBS.add(new FinishTest());
                 case "zfverify" -> JOBS.add(new ZfVerifyTest());
@@ -206,6 +212,8 @@ public final class Coverage
                 case "exportstock" -> JOBS.add(new ExportStockTest());
                 case "invmissing" -> JOBS.add(new InvMissingTest());
                 case "party" -> JOBS.add(new PartyTest());
+                case "partyghosts" -> JOBS.add(new PartyGhostsTest());
+                case "potflag" -> JOBS.add(new PotFlagTest());
                 case "supportmatrix" -> JOBS.add(new DumpSupportMatrix());
                 case "bannercard" -> JOBS.add(new BannerCardTest());
                 case "bannerpin" -> JOBS.add(new BannerPinTest());

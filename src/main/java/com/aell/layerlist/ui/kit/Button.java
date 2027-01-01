@@ -52,6 +52,8 @@ public class Button extends Widget
     protected boolean selected;
     /** Пунктирная обводка: у схемы, разбитой на зоны, — как рамки зон в мире. */
     protected boolean dashed;
+    /** Пунктир бежит по кругу и пульсирует яркостью ({@link #pulse}): идёт что-то живое, например Party. */
+    protected boolean pulse;
     /** Цвет рамки обычной кнопки по смыслу (0 — обычная серая); подпись и значок тем же цветом, если {@link #tintText}. */
     protected int edgeTint;
     protected boolean tintText;
@@ -124,6 +126,13 @@ public class Button extends Widget
     public Button dashed(boolean value)
     {
         this.dashed = value;
+        return this;
+    }
+
+    /** Пунктир ({@link #dashed}) бежит по кругу и пульсирует: Party идёт. */
+    public Button pulse(boolean value)
+    {
+        this.pulse = value;
         return this;
     }
 
@@ -260,7 +269,16 @@ public class Button extends Widget
             Paint.round(ctx, this.x, this.y, this.w, this.h, Ui.R_CTRL, fill);
         }
 
-        if (edge != 0 && this.dashed)
+        if (edge != 0 && this.dashed && this.pulse && this.enabled)
+        {
+            // Шаг пунктира — 5 px за 600 мс; яркость дышит с периодом 1,6 с, не гаснет ниже половины
+            long now = net.minecraft.util.Util.getMillis();
+            float breath = 0.5F + 0.5F * (float) Math.sin(now * (Math.PI * 2.0D / 1600.0D));
+            int alpha = (int) (((edge >>> 24) & 0xFF) * (0.5F + 0.5F * breath));
+            dashedBorder(ctx, this.x, this.y, this.w, this.h, Ui.R_CTRL, (alpha << 24) | (edge & 0xFFFFFF),
+                    (int) ((now / 120L) % 5L));
+        }
+        else if (edge != 0 && this.dashed)
         {
             dashedBorder(ctx, this.x, this.y, this.w, this.h, Ui.R_CTRL, edge);
         }
@@ -347,20 +365,55 @@ public class Button extends Widget
     /** Пунктир по прямым краям (штрих 3, пробел 2), углы скругления пустые — читается как рамка со скруглением. */
     public static void dashedBorder(GuiContext ctx, int x, int y, int w, int h, int radius, int color)
     {
-        int r = Math.max(1, radius);
+        dashedBorder(ctx, x, y, w, h, radius, color, 0);
+    }
 
-        for (int i = x + r; i < x + w - r; i += 5)
+    /**
+     * Пунктир со сдвигом {@code phase} (0–4 px): растёт сдвиг — штрихи бегут по часовой стрелке (верх вправо, правый
+     * край вниз, низ влево, левый край вверх).
+     */
+    public static void dashedBorder(GuiContext ctx, int x, int y, int w, int h, int radius, int color, int phase)
+    {
+        int r = Math.max(1, radius);
+        int p = Math.floorMod(phase, 5);
+
+        for (int i = x + r - 5 + p; i < x + w - r; i += 5)
         {
+            int a = Math.max(i, x + r);
             int e = Math.min(i + 3, x + w - r);
-            ctx.fill(i, y, e, y + 1, color);
-            ctx.fill(i, y + h - 1, e, y + h, color);
+
+            if (a < e)
+            {
+                ctx.fill(a, y, e, y + 1, color);
+            }
+
+            // Низ бежит навстречу: зеркально по ширине
+            int ma = x + w - (e - x);
+            int me = x + w - (a - x);
+
+            if (ma < me)
+            {
+                ctx.fill(ma, y + h - 1, me, y + h, color);
+            }
         }
 
-        for (int j = y + r; j < y + h - r; j += 5)
+        for (int j = y + r - 5 + p; j < y + h - r; j += 5)
         {
+            int a = Math.max(j, y + r);
             int e = Math.min(j + 3, y + h - r);
-            ctx.fill(x, j, x + 1, e, color);
-            ctx.fill(x + w - 1, j, x + w, e, color);
+
+            if (a < e)
+            {
+                ctx.fill(x + w - 1, a, x + w, e, color);
+            }
+
+            int ma = y + h - (e - y);
+            int me = y + h - (a - y);
+
+            if (ma < me)
+            {
+                ctx.fill(x, ma, x + 1, me, color);
+            }
         }
 
         // Углы — по точке на диагонали скругления
@@ -374,7 +427,7 @@ public class Button extends Widget
     @Override
     public boolean mouseClicked(MouseButtonEvent click, boolean doubleClick)
     {
-        if (! this.contains(click.x(), click.y()) || ! Kit.left(click))
+        if (! this.visible || ! this.contains(click.x(), click.y()) || ! Kit.left(click))
         {
             return false;
         }

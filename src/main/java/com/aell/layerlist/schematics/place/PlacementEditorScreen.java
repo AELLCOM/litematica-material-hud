@@ -190,6 +190,8 @@ public final class PlacementEditorScreen extends GuiBase
 
     /** Опора серии поворотов/отражений: держится, пока между ними нет других правок. */
     private PlacementOps.@Nullable Pivot pivot;
+    /** Положение, каким его оставила последняя правка редактора: другое — значит, схему двигали мимо него. */
+    private EditHistory.State known;
 
     private final List<EditorControls.Control> controls = new ArrayList<>();
     private final EditorControls.NumberField[] fields = new EditorControls.NumberField[3];
@@ -248,6 +250,7 @@ public final class PlacementEditorScreen extends GuiBase
         this.initial = EditHistory.State.of(p);
         this.initialLocked = p.isLocked();
         this.history = new EditHistory(this.initial);
+        this.known = this.initial;
         this.title = text("title") + Ui.TITLE_SEPARATOR + p.getName();
 
         for (int i = 0; i < 3; ++i)
@@ -374,6 +377,8 @@ public final class PlacementEditorScreen extends GuiBase
     public void initGui()
     {
         super.initGui();
+        // Вернулись из «Смотреть на мир»: сдвиг инструментом Litematica — свой шаг отмены
+        this.noticeOutsideMove();
 
         this.panelX = Math.max(0, this.width - PANEL_W);
         this.layoutPanel();
@@ -734,10 +739,42 @@ public final class PlacementEditorScreen extends GuiBase
         }
 
         this.finishGesture(true);
-        this.setOriginAxis(0, xyz[0]);
-        this.setOriginAxis(1, xyz[1]);
-        this.setOriginAxis(2, xyz[2]);
-        this.feedback.info(KEY + "msg.pasted", xyz[0] + " " + xyz[1] + " " + xyz[2]);
+
+        BlockPos o = this.placement.getOrigin();
+        int[] now = { o.getX(), o.getY(), o.getZ() };
+        int[] next = now.clone();
+        int refused = -1;
+
+        // Закреплённая ось остаётся как есть; остальные — одним сдвигом и одним шагом отмены
+        for (int axis = 0; axis < 3; ++axis)
+        {
+            if (! this.lockedAxis(axis))
+            {
+                next[axis] = xyz[axis];
+            }
+            else if (xyz[axis] != now[axis])
+            {
+                refused = axis;
+            }
+        }
+
+        BlockPos target = new BlockPos(next[0], next[1], next[2]);
+
+        if (! target.equals(o))
+        {
+            this.commitOrigin(target, null);
+        }
+
+        // «Вставлено» — только когда встали все три числа
+        if (refused >= 0)
+        {
+            this.axisRefused(refused);
+        }
+        else
+        {
+            BlockPos at = this.placement.getOrigin();
+            this.feedback.info(KEY + "msg.pasted", at.getX() + " " + at.getY() + " " + at.getZ());
+        }
     }
 
     private void setOriginAxis(int axis, int value)
@@ -777,15 +814,39 @@ public final class PlacementEditorScreen extends GuiBase
 
     private void commitOrigin(BlockPos origin, @Nullable String mergeKind)
     {
+        this.noticeOutsideMove();
         PlacementOps.moveTo(this.placement, origin, this.feedback);
         this.afterEdit(mergeKind);
     }
 
     private void afterEdit(@Nullable String mergeKind)
     {
-        this.history.record(EditHistory.State.of(this.placement), mergeKind);
+        this.known = EditHistory.State.of(this.placement);
+        this.history.record(this.known, mergeKind);
         this.pivot = null;
         this.followCamera();
+    }
+
+    /**
+     * Положение, поворот или отражение поменяли не мы (инструмент и клавиши Litematica в «Смотреть на мир»,
+     * Syncmatica): это отдельный шаг отмены, а опора серии поворотов больше не годится — с ней поворот вернул бы
+     * схему на старое место. Во время перетаскивания положение меняем мы сами — тогда не смотрим.
+     */
+    private void noticeOutsideMove()
+    {
+        if (this.gesture != Gesture.NONE)
+        {
+            return;
+        }
+
+        EditHistory.State now = EditHistory.State.of(this.placement);
+
+        if (! now.equals(this.known))
+        {
+            this.known = now;
+            this.pivot = null;
+            this.history.record(now);
+        }
     }
 
     private void followCamera()
@@ -1020,11 +1081,14 @@ public final class PlacementEditorScreen extends GuiBase
             return;
         }
 
+        this.noticeOutsideMove();
+
         PlacementOps.Bounds b = PlacementOps.bounds(this.placement);
         PlacementOps.Pivot pv = aroundCorner || b == null ? null : this.pivot != null ? this.pivot : b.pivot();
 
         PlacementOps.transform(this.placement, rotation, mirror, pv, this.feedback);
-        this.history.record(EditHistory.State.of(this.placement));
+        this.known = EditHistory.State.of(this.placement);
+        this.history.record(this.known);
         this.pivot = pv;
         this.followCamera();
     }
@@ -1198,6 +1262,7 @@ public final class PlacementEditorScreen extends GuiBase
         // Закреплённое Litematica не сдвинет — указатель истории тогда тоже стоит на месте
         if (! PlacementOps.refuseLocked(this.placement, this.feedback))
         {
+            this.noticeOutsideMove();
             this.restore(this.history.undo());
         }
     }
@@ -1206,6 +1271,7 @@ public final class PlacementEditorScreen extends GuiBase
     {
         if (! PlacementOps.refuseLocked(this.placement, this.feedback))
         {
+            this.noticeOutsideMove();
             this.restore(this.history.redo());
         }
     }
@@ -1218,6 +1284,7 @@ public final class PlacementEditorScreen extends GuiBase
         }
 
         PlacementOps.apply(this.placement, state, this.feedback);
+        this.known = EditHistory.State.of(this.placement);
         this.pivot = null;
         this.followCamera();
     }
@@ -1414,6 +1481,7 @@ public final class PlacementEditorScreen extends GuiBase
     /** Общее начало серии: рамка от текущего origin, голограммы — по правилу {@link #liveStep}. */
     private void beginGesture(Gesture kind)
     {
+        this.noticeOutsideMove();
         this.gesture = kind;
         this.grabOrigin = this.placement.getOrigin().immutable();
         this.dragOrigin = this.grabOrigin;

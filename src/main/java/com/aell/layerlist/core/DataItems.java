@@ -44,7 +44,8 @@ public final class DataItems
     {
         private final Item item;
         private final BannerPatternLayers patterns;
-        private final PotDecorations decorations;
+        /** Черепки по сторонам, кирпич = пустая сторона ({@link ItemData#sherds}): обычная ваза — одна, как её ни запиши. */
+        private final List<Item> sherds;
         @Nullable private final ResolvableProfile profile;
         /** Уровень предмета «Свет»; у остальных -1. */
         private final int light;
@@ -54,7 +55,7 @@ public final class DataItems
         {
             this.item = stack.getItem();
             this.patterns = stack.getOrDefault(DataComponents.BANNER_PATTERNS, BannerPatternLayers.EMPTY);
-            this.decorations = stack.getOrDefault(DataComponents.POT_DECORATIONS, PotDecorations.EMPTY);
+            this.sherds = ItemData.sherds(stack);
             this.profile = stack.get(DataComponents.PROFILE);
             this.light = ItemData.lightLevel(stack);
             this.sample = stack.copyWithCount(1);
@@ -70,14 +71,14 @@ public final class DataItems
         public boolean equals(Object o)
         {
             return o instanceof Key k && k.item == this.item && k.patterns.equals(this.patterns)
-                    && k.decorations.equals(this.decorations) && Objects.equals(k.profile, this.profile)
+                    && k.sherds.equals(this.sherds) && Objects.equals(k.profile, this.profile)
                     && k.light == this.light;
         }
 
         @Override
         public int hashCode()
         {
-            return Objects.hash(this.item, this.patterns, this.decorations, this.profile, this.light);
+            return Objects.hash(this.item, this.patterns, this.sherds, this.profile, this.light);
         }
     }
 
@@ -105,13 +106,17 @@ public final class DataItems
             data.append("p:").append(pattern).append('.').append(layer.color().getName()).append(';');
         }
 
-        PotDecorations decorations = stack.getOrDefault(DataComponents.POT_DECORATIONS, PotDecorations.EMPTY);
+        List<Item> sherds = ItemData.sherds(stack);
 
-        if (! decorations.equals(PotDecorations.EMPTY))
+        // Обычная ваза (кирпич или пусто на всех сторонах) — без данных. У узорной сторона без черепка пишется «-»:
+        // до 26.3 игра сама сводит кирпич к пустой стороне, и в записях складов до 1.0.48 такая сторона значилась
+        // именно так — ключ не меняется, прежние записи с вазой находятся без повторного открытия сундука
+        if (! ItemData.plainPot(sherds))
         {
-            for (Optional<Item> side : List.of(decorations.back(), decorations.left(), decorations.right(), decorations.front()))
+            for (Item sherd : sherds)
             {
-                data.append("d:").append(side.map(sherd -> net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(sherd).toString()).orElse("-")).append(';');
+                data.append("d:").append(sherd == net.minecraft.world.item.Items.BRICK ? "-"
+                        : net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(sherd).toString()).append(';');
             }
         }
 
@@ -142,7 +147,19 @@ public final class DataItems
                 + "." + data.length();
     }
 
-    /** Есть ли у предмета данные, ради которых его стоит считать отдельно от состояния блока. */
+    /**
+     * Ключ, под которым до 1.0.48 записывалась обычная ваза из верстака («четыре кирпича»): тогда она считалась
+     * предметом с данными. В записях хранилищ, сделанных раньше, он ещё встречается — читать его надо как обычную вазу.
+     */
+    public static final String LEGACY_PLAIN_POT = legacyPlainPot();
+
+    private static String legacyPlainPot()
+    {
+        String data = "d:minecraft:brick;".repeat(4);
+
+        return "minecraft:decorated_pot#" + Integer.toHexString(data.hashCode()) + "." + data.length();
+    }
+
     /**
      * Предмет из тех, у кого данные бывают (флаг, горшок, голова, свет), — даже если у этой стопки их нет. Такой
      * предмет годится строке только при точном совпадении данных: обычный флаг — не узорный.
@@ -153,10 +170,11 @@ public final class DataItems
                 && ItemData.matters(block.getBlock().defaultBlockState());
     }
 
+    /** Есть ли у предмета данные, ради которых его стоит считать отдельно от состояния блока. */
     public static boolean hasData(ItemStack stack)
     {
         return ! stack.getOrDefault(DataComponents.BANNER_PATTERNS, BannerPatternLayers.EMPTY).layers().isEmpty()
-                || ! stack.getOrDefault(DataComponents.POT_DECORATIONS, PotDecorations.EMPTY).equals(PotDecorations.EMPTY)
+                || ! ItemData.plainPot(ItemData.sherds(stack))
                 || stack.get(DataComponents.PROFILE) != null
                 || ItemData.lightLevel(stack) >= 0;
     }

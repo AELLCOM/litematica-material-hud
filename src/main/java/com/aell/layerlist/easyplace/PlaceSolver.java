@@ -15,6 +15,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.Property;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
@@ -61,6 +62,24 @@ public final class PlaceSolver
 
     private PlaceSolver() {}
 
+    /**
+     * Свойства, под которые подбирается клик. У вазы без узора (или с одним узором на всех сторонах) поворот из них
+     * выпадает: ей годится любой, и угол взгляда под него не подбирается (слово владельца 05.12.2026: «ориентация
+     * должна запрашиваться только к вазам с узором»).
+     */
+    private static List<Property<?>> scored(BlockPos target, BlockState wanted)
+    {
+        List<Property<?>> props = Controllable.scored(wanted);
+
+        if (! props.isEmpty() && wanted.getBlock() instanceof net.minecraft.world.level.block.DecoratedPotBlock
+                && ItemData.potAnyFacing(fi.dy.masa.litematica.world.SchematicWorldHandler.getSchematicWorld(), target, wanted))
+        {
+            props.remove(BlockStateProperties.HORIZONTAL_FACING);
+        }
+
+        return props;
+    }
+
     public static @Nullable Plan solve(ClientLevel level, LocalPlayer player, InteractionHand hand,
             ItemStack stack, BlockPos target, BlockState wanted, @Nullable BlockHitResult seed)
     {
@@ -69,7 +88,7 @@ public final class PlaceSolver
             return null;
         }
 
-        List<Property<?>> props = Controllable.scored(wanted);
+        List<Property<?>> props = scored(target, wanted);
 
         if (props.isEmpty())
         {
@@ -114,7 +133,7 @@ public final class PlaceSolver
             return null;
         }
 
-        List<Property<?>> props = Controllable.scored(wanted);
+        List<Property<?>> props = scored(target, wanted);
 
         if (props.isEmpty())
         {
@@ -223,7 +242,8 @@ public final class PlaceSolver
         return a.getValue(property).equals(b.getValue(property));
     }
 
-    private record Anchor(BlockPos pos, Direction face, boolean mustSneak, boolean seed)
+    /** {@code box} — настоящая форма опоры, если точка клика обязана лежать на ней («Не ставить блоки в воздух»). */
+    private record Anchor(BlockPos pos, Direction face, boolean mustSneak, boolean seed, @Nullable AABB box)
     {
         List<Vec3> spots(BlockState wanted)
         {
@@ -244,6 +264,12 @@ public final class PlaceSolver
 
         Vec3 spot(double u, double v)
         {
+            // Над плитой, забором, грядкой грань клетки висит в воздухе: сервер с проверкой луча такой клик отменяет
+            if (this.box != null)
+            {
+                return NoAirPlace.spot(this.pos, this.box, this.face, u, v);
+            }
+
             double x = this.pos.getX();
             double y = this.pos.getY();
             double z = this.pos.getZ();
@@ -269,13 +295,15 @@ public final class PlaceSolver
     {
         List<Anchor> out = new ArrayList<>();
         BlockState here = level.getBlockState(target);
+        // «Не ставить блоки в воздух»: якорь — только блок с контуром, по которому кликнул бы и игрок без модов
+        boolean grounded = NoAirPlace.on();
 
         for (Direction side : Direction.values())
         {
             BlockPos neighbour = target.relative(side);
             BlockState state = level.getBlockState(neighbour);
 
-            if (state.isAir())
+            if (state.isAir() || (grounded && ! NoAirPlace.clickable(level, neighbour)))
             {
                 continue;
             }
@@ -285,15 +313,22 @@ public final class PlaceSolver
                     && seed.getDirection() == face;
 
             out.add(new Anchor(neighbour, face, Interactive.eatsRightClick(level, neighbour, state),
-                    isSeed));
+                    isSeed, grounded ? state.getShape(level, neighbour).bounds().move(neighbour) : null));
         }
 
+        // Сама клетка цели: с опцией — только если в ней стоит заменяемый блок с контуром (трава, снег)
         for (Direction face : Direction.values())
         {
+            if (grounded && ! NoAirPlace.clickable(level, target))
+            {
+                break;
+            }
+
             boolean isSeed = seed != null && seed.getBlockPos().equals(target)
                     && seed.getDirection() == face;
 
-            out.add(new Anchor(target, face, Interactive.eatsRightClick(level, target, here), isSeed));
+            out.add(new Anchor(target, face, Interactive.eatsRightClick(level, target, here), isSeed,
+                    grounded ? here.getShape(level, target).bounds().move(target) : null));
         }
 
         // Якоря без приседа — раньше: клик по интерактивному блоку живёт на присед-спуфе,

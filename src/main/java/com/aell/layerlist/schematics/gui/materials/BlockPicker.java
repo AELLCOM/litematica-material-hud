@@ -70,9 +70,11 @@ public final class BlockPicker extends Modal
      * @param name     название строки
      * @param count    сколько в схеме, уже с разрядами и словом («7 шт»)
      * @param current  блок строки — его в списке нет
+     * @param variants предмет без данных, если строк с ним в таблице несколько (замена заденет все); иначе {@code null}
      * @param onChoose выбран блок
      */
-    public record Request(ItemStack stack, String name, String count, @Nullable Block current, Consumer<Block> onChoose) {}
+    public record Request(ItemStack stack, String name, String count, @Nullable Block current, @Nullable String variants,
+                          Consumer<Block> onChoose) {}
 
     private record Candidate(Block block, ItemStack stack, String name, String id, String haystack) {}
 
@@ -91,7 +93,10 @@ public final class BlockPicker extends Modal
         super(layers, t("title"), Strings.t("close"));
 
         this.request = request;
-        this.paragraph = I18n.get(KEY + "what", request.name());
+        // Строк одного предмета несколько (узоры, головы…): не называть строку — меняются все, и сказать это
+        String target = request.variants() == null ? request.name() : request.variants();
+        String warning = request.variants() == null ? "" : I18n.get(KEY + "variants", request.variants());
+        this.paragraph = I18n.get(KEY + "what", target) + (warning.isEmpty() ? "" : " " + warning + ".");
         this.width(WIDTH);
         this.text(this.paragraph);
 
@@ -121,7 +126,7 @@ public final class BlockPicker extends Modal
 
         Button cancel = new Button(t("cancel"), Button.Style.SECONDARY, this::cancel);
         this.apply = new Button(t("apply"), Button.Style.PRIMARY, this::choose)
-                .tooltip(I18n.get(KEY + "apply.tip", request.name()));
+                .tooltip(I18n.get(KEY + "apply.tip", target) + (warning.isEmpty() ? "" : "\n" + warning));
         this.button(cancel);
         this.button(this.apply);
         this.defaultButton(this.apply);

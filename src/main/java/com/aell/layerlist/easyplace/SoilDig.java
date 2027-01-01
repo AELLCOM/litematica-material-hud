@@ -8,9 +8,9 @@ import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
-import net.minecraft.world.InteractionHand;
+import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
@@ -21,7 +21,7 @@ import org.jetbrains.annotations.Nullable;
  * «Заменять почву». Земля, дёрн, каменистая земля, тропинка, корневая земля, подзол и
  * мицелий — дешёвые блоки без ценного дропа. Если в клетке стоит один из них, а схема просит
  * другой, обычный Easy Place упирается в «клетка занята». Мод выкапывает лишний блок теми же
- * вызовами, что и удерж левой кнопки, а следующий проход Easy Place ставит нужный.
+ * вызовами, что и удерж левой кнопки ({@link OwnDig}), а следующий проход Easy Place ставит нужный.
  *
  * <p>Где блок доводится на месте инструментом (мотыга — грядка, лопата — тропинка), копать
  * не надо: это делает {@link Conversions} через починку состояний, и она идёт первой.
@@ -37,7 +37,6 @@ public final class SoilDig
     private static final int MAX_TICKS = 80;
 
     private static @Nullable BlockPos pos;
-    private static Direction face = Direction.UP;
     private static int ticks;
 
     private SoilDig() {}
@@ -79,20 +78,19 @@ public final class SoilDig
         BlockState wanted = schematic.getBlockState(target);
         BlockState world = level.getBlockState(target);
 
-        if (! eligible(wanted, world) || Conversions.fix(wanted, world) != null)
+        // Земля вместо дёрна — уже готовая клетка, а без нужного предмета на месте почвы осталась бы яма
+        if (! eligible(wanted, world) || Conversions.fix(wanted, world) != null
+                || GrassSwap.satisfies(wanted, world) || ! canFill(mc.player, wanted)
+                || ! OwnDig.start(mc, target, trace.getDirection()))
         {
             return false;
         }
 
         pos = target.immutable();
-        face = trace.getDirection();
         ticks = 0;
 
         EpDebug.say("почва " + EpDebug.at(pos) + ": мир " + EpDebug.name(world) + " → схема "
                 + EpDebug.name(wanted) + ", выкапываю");
-
-        mc.gameMode.startDestroyBlock(pos, face);
-        mc.player.swing(InteractionHand.MAIN_HAND);
 
         return true;
     }
@@ -105,8 +103,10 @@ public final class SoilDig
         }
 
         if (mc.level == null || mc.player == null || mc.gameMode == null || ! EasyPlaceModule.isActive()
-                || ! LayerListConfigs.EP_REPLACE_SOIL.getBooleanValue())
+                || ! LayerListConfigs.EP_REPLACE_SOIL.getBooleanValue() || mc.options.keyAttack.isDown())
         {
+            // Последнее — игрок бьёт сам: его удар важнее нашего
+            OwnDig.stop(mc);
             clear();
 
             return;
@@ -123,28 +123,34 @@ public final class SoilDig
 
         if (++ticks > MAX_TICKS)
         {
-            mc.gameMode.stopDestroyBlock();
+            OwnDig.stop(mc);
             EpDebug.say("почва " + EpDebug.at(pos) + ": не выкопалось за " + MAX_TICKS + " тиков, бросаю");
             clear();
 
             return;
         }
 
-        mc.gameMode.continueDestroyBlock(pos, face);
-        mc.player.swing(InteractionHand.MAIN_HAND);
-    }
-
-    /** Эту клетку сейчас копаем мы. */
-    public static boolean digging(BlockPos other)
-    {
-        return pos != null && pos.equals(other);
+        OwnDig.step(mc);
     }
 
     /** Смена мира или выключение модуля: раскопки не переносятся. */
     public static void clear()
     {
+        if (pos != null)
+        {
+            OwnDig.clear();
+        }
+
         pos = null;
         ticks = 0;
+    }
+
+    /** Есть чем заполнить клетку: сам блок, земля вместо дёрна, земля под тропинку. */
+    private static boolean canFill(LocalPlayer player, BlockState wanted)
+    {
+        return player.hasInfiniteMaterials() || Hands.has(player, stack -> stack.getItem() instanceof BlockItem item
+                && (item.getBlock() == wanted.getBlock() || Conversions.allowedItem(wanted, item.getBlock())
+                        || (GrassSwap.enabled() && wanted.is(Blocks.GRASS_BLOCK) && item.getBlock() == Blocks.DIRT)));
     }
 
     static boolean eligible(BlockState wanted, BlockState world)

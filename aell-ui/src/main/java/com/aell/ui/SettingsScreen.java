@@ -1,5 +1,6 @@
 package com.aell.ui;
 
+import com.aell.ui.kit.TextFocus;
 import fi.dy.masa.malilib.event.InputEventHandler;
 import fi.dy.masa.malilib.gui.GuiBase;
 import fi.dy.masa.malilib.render.GuiContext;
@@ -110,6 +111,7 @@ public class SettingsScreen extends GuiBase
     private @Nullable Row pressedRow;
     private boolean dropdownOpen;
 
+    private static final long CONFIRM_GUARD_MS = 400L;
     private long confirmAllUntil;
     private long blinkUntil;
     private long jumpUntil;
@@ -931,6 +933,8 @@ public class SettingsScreen extends GuiBase
     @Override
     protected void drawContents(GuiContext ctx, int mouseX, int mouseY, float partialTicks)
     {
+        // Без этого 26.3 букв не шлёт вовсе (SDL ждёт просьбы о вводе текста): ни поиск, ни числа не печатались
+        TextFocus.take(this);
         this.drawHeader(ctx, mouseX, mouseY);
         this.drawTabs(ctx, mouseX, mouseY);
         this.drawStatus(ctx, mouseX, mouseY);
@@ -1467,6 +1471,13 @@ public class SettingsScreen extends GuiBase
         int leftPad = option.warning || swatch != 0 ? Ui.SWATCH_COL + 4 : 0;
         this.drawTileControl(ctx, row, option, row.x, top, row.w, TILE_H, this.nameOf(option.key), off, highlight, leftPad);
 
+        // Пунктирная рамка строки (Option.dashed): всегда, и при выключенном тумблере
+        if (option.dashed)
+        {
+            Paint.dashedBorder(ctx, row.x, top, row.w, TILE_H, Ui.R_CTRL,
+                    off ? Ui.alpha(Ui.C_ACCENT, Ui.A_SWATCH_OFF) : Ui.C_ACCENT);
+        }
+
         if (! option.isDefault() && option.kind != Model.Kind.KEYBIND)
         {
             Paint.rect(ctx, row.x - Ui.MARK_W - 1, top, Ui.MARK_W, TILE_H, Ui.C_CHANGED);
@@ -1627,6 +1638,13 @@ public class SettingsScreen extends GuiBase
             }
             Paint.resetGlyph(ctx, rx + (Ui.RESET_W - Ui.ICON_W) / 2, ry + (Ui.RESET_W - Ui.ICON_W) / 2,
                     changed ? Ui.C_CHANGED : Ui.C_TEXT_3);
+        }
+
+        // Пунктирная рамка строки (Option.dashed): поверх строки и её кнопок, всегда, и при выключенном тумблере
+        if (option.dashed)
+        {
+            Paint.dashedBorder(ctx, cardX, top, cardW, row.h, Ui.R_ROW,
+                    off ? Ui.alpha(Ui.C_ACCENT, Ui.A_SWATCH_OFF) : Ui.C_ACCENT);
         }
 
         Conflicts.Hit hit = this.conflicts.get(option.key);
@@ -1979,7 +1997,7 @@ public class SettingsScreen extends GuiBase
         this.drawButton(ctx, this.backX, by, this.backW, this.footerBackLabel,
                 accentBack ? Ui.C_ON : Ui.C_TEXT_2, true, accentBack, mouseX, mouseY);
 
-        int changed = this.changedInTab(this.tab);
+        int changed = this.search.isEmpty() ? this.changedInTab(this.tab) : 0;
         this.drawButton(ctx, this.tabResetX, by, this.tabResetW, this.tabResetLabel,
                 changed > 0 ? Ui.C_TEXT_2 : Ui.C_TEXT_OFF, changed > 0, mouseX, mouseY);
 
@@ -2595,6 +2613,12 @@ public class SettingsScreen extends GuiBase
     {
         if (this.confirming())
         {
+            // «Да» встаёт там же, где была кнопка: второй щелчок двойного сбросил бы всё без спроса
+            if (this.confirmAllUntil - Util.getMillis() > Ui.CONFIRM_MS - CONFIRM_GUARD_MS)
+            {
+                return true;
+            }
+
             int yesX = this.confirmYesX();
             int noX = this.confirmNoX();
 
@@ -2628,7 +2652,8 @@ public class SettingsScreen extends GuiBase
 
         if (Paint.hit(mx, this.footerY, this.tabResetX, this.footerY, this.tabResetW, Ui.BUTTON_H))
         {
-            if (this.changedInTab(this.tab) > 0)
+            // Во время поиска на экране строки разных вкладок: сбрасывать невидимую не даём
+            if (this.search.isEmpty() && this.changedInTab(this.tab) > 0)
             {
                 Vanilla.click();
 
@@ -2661,6 +2686,7 @@ public class SettingsScreen extends GuiBase
             return true;
         }
 
+        row = this.dropCapture(row);
         this.focus = this.focusRows.indexOf(row);
         this.searchFocus = false;
 
@@ -2745,7 +2771,13 @@ public class SettingsScreen extends GuiBase
             {
                 int fx = cx + this.trackW() + Ui.PAD_IN;
 
-                if (layout == Layout.AELL && option.kind == Model.Kind.INT && Paint.hit(mx, my, fx, cy, Ui.FIELD_W, Ui.CTRL_H))
+                // Правее дорожки — окошко с числом: целое вписывают, дробное только показано (щелчок по нему ставил максимум)
+                if (layout == Layout.AELL && mx > cx + this.trackW()
+                        && ! (option.kind == Model.Kind.INT && Paint.hit(mx, my, fx, cy, Ui.FIELD_W, Ui.CTRL_H)))
+                {
+                    this.pressedRow = null;
+                }
+                else if (layout == Layout.AELL && option.kind == Model.Kind.INT && Paint.hit(mx, my, fx, cy, Ui.FIELD_W, Ui.CTRL_H))
                 {
                     Vanilla.click();
                     this.editRow = row;
@@ -2794,6 +2826,25 @@ public class SettingsScreen extends GuiBase
         }
 
         return true;
+    }
+
+    /**
+     * Ввод клавиши в другой строке брошен: ей возвращается прежнее значение, как при повторном щелчке. Строки после
+     * этого собраны заново — вернуть надо новую вместо {@code clicked}.
+     */
+    private Row dropCapture(Row clicked)
+    {
+        Row old = this.captureRow;
+
+        if (old == null || old == clicked || old.option == null)
+        {
+            return clicked;
+        }
+
+        this.cancelCapture(old.option);
+        Row same = this.rowFor(clicked);
+
+        return same != null ? same : clicked;
     }
 
     private void cancelCapture(Model.Option option)
@@ -3157,7 +3208,10 @@ public class SettingsScreen extends GuiBase
 
         if (this.editRow != null)
         {
-            if (c >= '0' && c <= '9')
+            Model.Option option = this.editRow.option;
+            boolean minus = c == '-' && this.editText.isEmpty() && option != null && option.number != null && option.number.min() < 0;
+
+            if (c >= '0' && c <= '9' || minus)
             {
                 this.editText += c;
             }
@@ -3407,6 +3461,14 @@ public class SettingsScreen extends GuiBase
     private void goBack()
     {
         this.model.save();
+
+        // Открыли из Mod Menu: свой стек экранов пуст, а вернуться есть куда
+        if (Nav.peek() == null && this.getParent() != null)
+        {
+            GuiBase.openGui(this.getParent());
+            return;
+        }
+
         Nav.back();
     }
 
@@ -3539,6 +3601,7 @@ public class SettingsScreen extends GuiBase
     @Override
     public void removed()
     {
+        TextFocus.release(this);
         super.removed();
 
         this.commitEdit();

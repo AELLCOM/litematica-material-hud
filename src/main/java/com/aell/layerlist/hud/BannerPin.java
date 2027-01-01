@@ -283,13 +283,21 @@ public final class BannerPin
     {
         if (! shows(screen))
         {
-            view = null;
-            viewOn = null;
+            drop();
             return;
         }
 
         LoomScreen loom = (LoomScreen) screen;
         ItemStack stack = pinned();
+        // Там же, где встала бы панель «Рецепты флагов у станка»: с другой стороны окна, чем панель материалов
+        HudDock.Dock dock = LoomGuide.place(screen, BannerCardView.W, BannerCardView.H, 1.0D);
+
+        if (dock == null)
+        {
+            // Не нарисованная карточка не должна ловить щелчки по ячейкам станка
+            drop();
+            return;
+        }
 
         if (view == null || viewOn != screen || ! ItemStack.isSameItemSameComponents(view.stack(), stack))
         {
@@ -297,18 +305,25 @@ public final class BannerPin
             viewOn = screen;
         }
 
-        // Там же, где встала бы панель «Рецепты флагов у станка»: с другой стороны окна, чем панель материалов
-        HudDock.Dock dock = LoomGuide.place(screen, BannerCardView.W, BannerCardView.H, 1.0D);
-
-        if (dock == null)
-        {
-            return;
-        }
-
         BannerCardView shown = view;
         shown.place(dock.x(), dock.y(), (float) dock.scale());
         shown.follow(made(stack, loom.getMenu().getBannerSlot().getItem()));
         shown.draw(GuiContext.fromGuiGraphics(graphics), Minecraft.getInstance().font, mouseX, mouseY);
+    }
+
+    /** Убрать карточку с экрана: ни щелчков, ни клавиш она после этого не берёт. Закрепление остаётся. */
+    static void drop()
+    {
+        view = null;
+        viewOn = null;
+    }
+
+    /** Мир сменился: окно и собранный по реестру того мира предмет не держим — за ними остался бы весь мир. */
+    static void forgetWorld()
+    {
+        drop();
+        pinned = null;
+        pinnedFor = null;
     }
 
     /** Сколько узоров закреплённого флага уже нанесено у флага в ячейке станка; −1 — там не он. */

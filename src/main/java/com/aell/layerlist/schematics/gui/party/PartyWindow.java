@@ -142,8 +142,8 @@ public final class PartyWindow extends Modal
             Party party = this.party();
             boolean own = party != null && party.own();
 
-            this.leave = new Button(t(own ? "disband" : "leave"), Button.Style.GHOST, this::askLeave)
-                    .tooltip(t(own ? "disband.tip" : "leave.tip"));
+            this.leave = new Button(t(own ? "disband" : "leave"), Button.Style.SECONDARY, this::askLeave)
+                    .edge(Ui.C_DANGER, true).dashed(true).tooltip(t(own ? "disband.tip" : "leave.tip"));
             this.share = new Button(t("share"), Button.Style.PRIMARY, this::shareNow).tooltip(t("share.tip"));
             this.button(this.leave);
             this.button(new Button(Strings.t("close"), Button.Style.SECONDARY, this::cancel));
@@ -340,8 +340,10 @@ public final class PartyWindow extends Modal
             {
                 if (! waiting.own())
                 {
+                    // Выйти из такой Party больше негде: её окно открывается только у её схемы
                     return new StatusLine.Message(f("note.waiting", shownName(waiting)), Ui.C_WARN,
-                            List.of(new Toasts.Action(t("note.waiting.bind"), () -> this.bind(waiting))));
+                            List.of(new Toasts.Action(t("note.waiting.bind"), () -> this.bind(waiting)),
+                                    new Toasts.Action(t("note.waiting.leave"), () -> this.askLeave(waiting))));
                 }
             }
 
@@ -438,11 +440,15 @@ public final class PartyWindow extends Modal
     {
         Party party = this.party();
 
-        if (party == null)
+        if (party != null)
         {
-            return;
+            this.askLeave(party);
         }
+    }
 
+    /** Распустить свою или выйти из принятой Party — с подтверждением. */
+    private void askLeave(Party party)
+    {
         boolean own = party.own();
 
         Modal.confirm(this.layers, t(own ? "disband.title" : "leave.title"), t(own ? "disband.text" : "leave.text"),
@@ -511,9 +517,19 @@ public final class PartyWindow extends Modal
             this.create.tooltip(! ready ? t("note.counting") : this.draft.isEmpty() ? t("create.empty") : t("create.tip"));
         }
 
+        // Пустой состав не разослать: такой код никто не разберёт
+        boolean listed = party != null && ! party.roster().isEmpty();
+
         if (this.share != null)
         {
-            this.share.setEnabled(party != null);
+            this.share.setEnabled(listed);
+            this.share.tooltip(listed ? t("share.tip") : t("create.empty"));
+        }
+
+        if (this.copy != null)
+        {
+            this.copy.setEnabled(listed);
+            this.copy.tooltip(listed ? t("copy.tip") : t("create.empty"));
         }
 
         super.render(ctx, mouseX, mouseY);

@@ -6,6 +6,7 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.chunk.status.ChunkStatus;
 import net.minecraft.world.level.levelgen.Heightmap;
 
 /**
@@ -123,7 +124,7 @@ public final class AreaMap
         int wz = this.minZ + z;
         int i = z * this.side + x;
 
-        if (! this.level.hasChunk(wx >> 4, wz >> 4))
+        if (this.level.getChunkSource().getChunk(wx >> 4, wz >> 4, ChunkStatus.FULL, false) == null)
         {
             return;
         }

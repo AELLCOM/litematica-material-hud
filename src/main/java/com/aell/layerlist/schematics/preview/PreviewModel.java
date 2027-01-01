@@ -184,39 +184,50 @@ public final class PreviewModel
         this.packed = out;
     }
 
-    /** Квады — вершинами формата блоков (позиция, цвет, UV, свет) в обычный прямой буфер (его забирает сборщик мусора). */
+    /** Размер вершины формата блоков: позиция 12, цвет 4, UV 8, свет 4 — раскладка ванильного {@code BufferBuilder}. */
+    private static final int BLOCK_VERTEX_BYTES = 28;
+
+    /**
+     * Квады — вершинами формата блоков (позиция, цвет, UV, свет) в обычный прямой буфер (его забирает сборщик мусора).
+     *
+     * <p>Пишем байты сами, без {@code BufferBuilder}: Iris с включёнными шейдерами, пока рисует мир, подменяет формат
+     * блоков в любом {@code BufferBuilder} на свой TERRAIN (52 байта), и буфер, посчитанный под 28, переполнялся —
+     * «Maximum capacity of ByteBufferBuilder exceeded». Раскладка — как у ванильного быстрого пути
+     * {@code BufferBuilder#addVertex} для BLOCK.
+     */
     static java.nio.ByteBuffer packVertices(List<Quads> parts, int total)
     {
-        com.mojang.blaze3d.vertex.VertexFormat format = com.mojang.blaze3d.vertex.DefaultVertexFormat.BLOCK;
+        int stride = com.mojang.blaze3d.vertex.DefaultVertexFormat.BLOCK.getVertexSize();
 
-        try (com.mojang.blaze3d.vertex.ByteBufferBuilder bytes = com.mojang.blaze3d.vertex.ByteBufferBuilder.exactlySized(
-                total * 4 * format.getVertexSize()))
+        if (stride != BLOCK_VERTEX_BYTES)
         {
-            com.mojang.blaze3d.vertex.BufferBuilder builder = new com.mojang.blaze3d.vertex.BufferBuilder(bytes,
-                    com.mojang.blaze3d.PrimitiveTopology.QUADS, format);
+            throw new IllegalStateException("Unexpected block vertex size " + stride);
+        }
 
-            for (Quads quads : parts)
+        int light = net.minecraft.util.LightCoordsUtil.FULL_BRIGHT;
+        short lightU = (short) (light & 0xFFFF);
+        short lightV = (short) (light >>> 16 & 0xFFFF);
+        java.nio.ByteBuffer out = java.nio.ByteBuffer.allocateDirect(Math.multiplyExact(total, 4 * BLOCK_VERTEX_BYTES))
+                .order(java.nio.ByteOrder.nativeOrder());
+
+        for (Quads quads : parts)
+        {
+            float[] pos = quads.pos;
+            float[] uv = quads.uv;
+            int[] color = quads.color;
+
+            for (int v = 0, n = quads.count * 4; v < n; ++v)
             {
-                float[] pos = quads.pos;
-                float[] uv = quads.uv;
-                int[] color = quads.color;
-
-                for (int v = 0, n = quads.count * 4; v < n; ++v)
-                {
-                    builder.addVertex(pos[v * 3], pos[v * 3 + 1], pos[v * 3 + 2], color[v], uv[v * 2], uv[v * 2 + 1],
-                            net.minecraft.client.renderer.texture.OverlayTexture.NO_OVERLAY, net.minecraft.util.LightCoordsUtil.FULL_BRIGHT,
-                            0.0F, 1.0F, 0.0F);
-                }
-            }
-
-            try (com.mojang.blaze3d.vertex.MeshData mesh = builder.buildOrThrow())
-            {
-                java.nio.ByteBuffer source = mesh.vertexBuffer();
-                java.nio.ByteBuffer copy = java.nio.ByteBuffer.allocateDirect(source.remaining()).order(java.nio.ByteOrder.nativeOrder());
-                copy.put(source).flip();
-                return copy;
+                int argb = color[v];
+                out.putFloat(pos[v * 3]).putFloat(pos[v * 3 + 1]).putFloat(pos[v * 3 + 2]);
+                // Цвет — байтами R, G, B, A при любом порядке байт (как putRgba)
+                out.put((byte) (argb >>> 16)).put((byte) (argb >>> 8)).put((byte) argb).put((byte) (argb >>> 24));
+                out.putFloat(uv[v * 2]).putFloat(uv[v * 2 + 1]);
+                out.putShort(lightU).putShort(lightV);
             }
         }
+
+        return out.flip();
     }
 
     /** Состояние особой модели для номера палитры; только с клиентского потока (рендер PIP). */

@@ -135,17 +135,35 @@ public final class Parties
     /**
      * Доля, которую сейчас надо показывать вместо полного списка.
      *
+     * <p>С 04.12.2026 доля — клетки схемы, закреплённые за участником ({@link PartyCells}): счёт HUD и «Материалов» по
+     * размещению сам берёт только его клетки, и делить его числа ещё раз не нужно. Делить в отношении долей
+     * ({@link #rows}) остаётся только список без мира — файл схемы, которую не разместили.
+     *
      * @param member чья доля, номером с нуля
      */
     public record Applied(Party party, PartySplit split, int member, boolean mismatch)
     {
-        /** Строки таблицы — долей: «Всего» и «не хватает» участника; чужие предметы уходят. */
-        public List<MaterialRow> rows(List<MaterialRow> rows)
+        /**
+         * Строки таблицы — долей. {@code counted} — строки счёта по миру (HUD, «Материалы» размещения): они уже только
+         * клетки участника, из них уходят лишь пустые. Иначе — файл схемы: «Всего» и «не хватает» делятся в отношении
+         * долей, чужие предметы уходят.
+         */
+        public List<MaterialRow> rows(List<MaterialRow> rows, boolean counted)
         {
             List<MaterialRow> out = new ArrayList<>(rows.size());
 
             for (MaterialRow row : rows)
             {
+                if (counted)
+                {
+                    if (row.total() > 0L)
+                    {
+                        out.add(row);
+                    }
+
+                    continue;
+                }
+
                 if (! this.split.knows(row.key()))
                 {
                     out.add(row);
@@ -162,37 +180,6 @@ public final class Parties
                 out.add(new MaterialRow(row.stack(), row.key(), row.name(), total,
                         this.split.part(row.key(), row.missing(), this.member), row.inInventory(), row.inChests(),
                         row.maxStack(), row.entity()));
-            }
-
-            return out;
-        }
-
-        /** То же для строк списка HUD. Новый изменяемый список. */
-        public List<MaterialListEntry> entries(List<MaterialListEntry> entries)
-        {
-            List<MaterialListEntry> out = new ArrayList<>(entries.size());
-
-            for (MaterialListEntry entry : entries)
-            {
-                String key = ItemKeys.of(entry.getStack());
-
-                if (! this.split.knows(key))
-                {
-                    out.add(entry);
-                    continue;
-                }
-
-                long total = this.split.part(key, entry.getCountTotal(), this.member);
-
-                if (total <= 0L)
-                {
-                    continue;
-                }
-
-                out.add(new MaterialListEntry(entry.getStack(), (int) Math.min(Integer.MAX_VALUE, total),
-                        (int) Math.min(Integer.MAX_VALUE, this.split.part(key, entry.getCountMissing(), this.member)),
-                        (int) Math.min(Integer.MAX_VALUE, this.split.part(key, entry.getCountMismatched(), this.member)),
-                        entry.getCountAvailable()));
             }
 
             return out;
@@ -287,6 +274,12 @@ public final class Parties
         }
     }
 
+    /** Досчиталась раздача клеток Party ({@link PartyCells}): доли в таблице и HUD считаются заново. */
+    static void cellsChanged()
+    {
+        ++revision;
+    }
+
     /** Новый идентификатор Party: шесть знаков, которых хватает, чтобы не совпасть у одной компании. */
     public static String newId()
     {
@@ -368,6 +361,19 @@ public final class Parties
 
         slot.ready = new Base(items);
         changed();
+    }
+
+    /**
+     * Схему перечитали с диска («Reload» Litematica): объект тот же, а контейнеры новые и файл мог измениться. Счётчик
+     * правок палитры при этом начинается заново и этого не выдаёт, так что основу и клетки забываем здесь.
+     */
+    public static void reread(LitematicaSchematic schematic)
+    {
+        if (BASES.remove(schematic) != null)
+        {
+            PartyCells.forget(schematic);
+            changed();
+        }
     }
 
     /** Основа схемы не посчиталась (нет мира) — окну Party есть что сказать вместо вечного «считаю». */
@@ -471,8 +477,8 @@ public final class Parties
     }
 
     /**
-     * Доля для списка HUD: среди включённых размещений ровно одна Party — её. Две разные — список общий
-     * (строки размещений в HUD слиты, по схемам их не разнять).
+     * Доля для списка HUD: среди включённых размещений ровно одна Party — её. Две разные — номер доли не назвать
+     * (строки размещений в HUD слиты); числа при этом всё равно свои: каждая схема считает по своим клеткам.
      */
     public static HudShare hud()
     {
@@ -521,11 +527,44 @@ public final class Parties
         return found == null ? HudShare.NONE : new HudShare(found, false);
     }
 
+    /** Party, что идёт сейчас: включённое размещение, у схемы которого показывается доля. */
+    public record Active(SchematicPlacement placement, Applied applied) {}
+
+    /** Первая включённая схема с показанной долей Party; {@code null} — Party сейчас нет. */
+    public static @Nullable Active active()
+    {
+        load();
+
+        if (PARTIES.isEmpty())
+        {
+            return null;
+        }
+
+        try
+        {
+            for (SchematicPlacement placement : DataManager.getSchematicPlacementManager().getAllSchematicsPlacements())
+            {
+                Applied applied = placement.isEnabled() ? applied(placement.getSchematic()) : null;
+
+                if (applied != null)
+                {
+                    return new Active(placement, applied);
+                }
+            }
+        }
+        catch (RuntimeException e)
+        {
+            // Размещения не прочитались — Party не показываем
+        }
+
+        return null;
+    }
+
     /**
      * Что делать со списком HUD.
      *
-     * @param applied чья доля; {@code null} — список общий
-     * @param several включено несколько схем с разными Party — поэтому список общий
+     * @param applied чья доля; {@code null} — одной доли нет
+     * @param several включено несколько схем с разными Party — поэтому одной доли нет
      */
     public record HudShare(@Nullable Applied applied, boolean several)
     {
@@ -629,7 +668,9 @@ public final class Parties
     {
         Party party = byId(invite.id());
 
-        return party != null && party.roster().equals(invite.roster()) && party.fingerprint().equals(invite.fingerprint());
+        // У своей Party название не сверяется: в коде оно бывает укорочено под длину чата
+        return party != null && party.roster().equals(invite.roster()) && party.fingerprint().equals(invite.fingerprint())
+                && (party.own() || PartyCode.cleanName(party.name()).equals(invite.name()));
     }
 
     // ===== Файл =====

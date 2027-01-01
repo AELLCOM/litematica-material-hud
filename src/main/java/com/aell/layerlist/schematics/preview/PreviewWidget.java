@@ -85,6 +85,7 @@ public final class PreviewWidget
     /** Перспективный облёт со столкновениями (превью области мира); {@code null} — обычная орбита. */
     private @Nullable EyeCamera eye;
     private @Nullable Pick pick;
+    private @Nullable Runnable onReset;
     private @Nullable Picker picker;
     /** Картинку рисует не виджет ({@link #frame}): модель не собираем, камера и мышь — как обычно. */
     private boolean external;
@@ -106,6 +107,8 @@ public final class PreviewWidget
     private PreviewMesher.@Nullable Context context;
     private PreviewMesher.@Nullable Job job;
     private @Nullable PreviewModel model;
+    /** Модель на экране — прежнего снимка ({@link #refreshSource}): собрать новую надо, даже если срез и готовность те же. */
+    private boolean outdated;
     private @Nullable String buildError;
     private int failedCut;
     private int failedBudget;
@@ -149,6 +152,24 @@ public final class PreviewWidget
 
         this.adopt(key);
         this.source = s;
+    }
+
+    /**
+     * Та же модель, снятая заново (прогрузились недостающие чанки): прежняя остаётся на экране, пока собирается новая.
+     */
+    public void refreshSource(VoxelSnapshot s, Object key)
+    {
+        if (this.model == null || this.source == null || ! Objects.equals(key, this.sourceKey))
+        {
+            this.setSource(s, key);
+            return;
+        }
+
+        this.cancelJob();
+        this.context = null;
+        this.buildError = null;
+        this.source = s;
+        this.outdated = true;
     }
 
     /**
@@ -226,6 +247,12 @@ public final class PreviewWidget
         return this.camera.key();
     }
 
+    /** Двойной щелчок вернул вид: его первый щелчок уже успел выбрать блок. */
+    public void setOnReset(@Nullable Runnable listener)
+    {
+        this.onReset = listener;
+    }
+
     public void setPick(@Nullable Pick p)
     {
         this.pick = p;
@@ -243,6 +270,11 @@ public final class PreviewWidget
     public void setQuality(SchematicsConfig.@Nullable PreviewQuality q)
     {
         this.quality = q;
+    }
+
+    private SchematicsConfig.PreviewQuality quality()
+    {
+        return this.quality != null ? this.quality : SchematicsConfig.previewQuality();
     }
 
     public void setView(PreviewCamera.View v)
@@ -445,6 +477,11 @@ public final class PreviewWidget
                 this.dragButton = -1;
                 this.camera.reset(this.camera.view());
 
+                if (this.onReset != null)
+                {
+                    this.onReset.run();
+                }
+
                 return true;
             }
 
@@ -597,7 +634,7 @@ public final class PreviewWidget
             case NO_BLOCKS -> I18n.get(KEY_NO_BLOCKS);
             case BELOW_CUT -> I18n.get(KEY_BELOW_CUT);
             default -> ! shown.simplified() && ! coarse ? ""
-                    : I18n.get(SchematicsConfig.previewQuality() == SchematicsConfig.PreviewQuality.QUALITY
+                    : I18n.get(this.quality() == SchematicsConfig.PreviewQuality.QUALITY
                             ? KEY_SIMPLIFIED_MEMORY : KEY_SIMPLIFIED);
         };
     }
@@ -667,7 +704,7 @@ public final class PreviewWidget
 
         if (this.eye != null)
         {
-            return this.eye.pick(cx, cy, this.h);
+            return this.eye.pick(cx, cy, this.h, this.layerCut);
         }
 
         PreviewCamera.Key key = this.camera.key();
@@ -677,7 +714,7 @@ public final class PreviewWidget
         float[] o = PreviewCamera.Key.toWorld(key.yaw(), key.pitch(), new float[] { vx, vy, far });
         float[] d = PreviewCamera.Key.toWorld(key.yaw(), key.pitch(), new float[] { 0.0F, 0.0F, -1.0F });
         float[] c = this.center(s);
-        return EyeCamera.pickRay(s, o[0] + c[0], o[1] + c[1], o[2] + c[2], d[0], d[1], d[2]);
+        return EyeCamera.pickRay(s, o[0] + c[0], o[1] + c[1], o[2] + c[2], d[0], d[1], d[2], this.layerCut);
     }
 
     /** Центр, вокруг которого рендерер ставит модель (её границы); модели нет — середина снимка. */
@@ -745,6 +782,7 @@ public final class PreviewWidget
         this.cancelJob();
         this.context = null;
         this.model = null;
+        this.outdated = false;
         this.buildError = null;
         this.sourceError = null;
         this.pending = null;
@@ -812,7 +850,7 @@ public final class PreviewWidget
         this.collectFinished();
 
         int budget = Math.max(this.budgetFloor,
-                PreviewMesher.budget(this.quality != null ? this.quality : SchematicsConfig.previewQuality(), snapshot));
+                PreviewMesher.budget(this.quality(), snapshot));
         boolean settled = Util.getMillis() - this.cutChangedAt >= CUT_DEBOUNCE_MS;
         PreviewMesher.Job running = this.job;
 
@@ -828,7 +866,8 @@ public final class PreviewWidget
 
         PreviewModel shown = this.model;
 
-        if (shown != null && shown.cut == this.layerCut && shown.budget == budget && shown.statusSig == current.statusSig)
+        if (shown != null && ! this.outdated && shown.cut == this.layerCut && shown.budget == budget
+                && shown.statusSig == current.statusSig)
         {
             return;
         }
@@ -862,6 +901,7 @@ public final class PreviewWidget
         try
         {
             this.model = done.future.join();
+            this.outdated = false;
             this.buildError = null;
         }
         catch (CompletionException | CancellationException e)

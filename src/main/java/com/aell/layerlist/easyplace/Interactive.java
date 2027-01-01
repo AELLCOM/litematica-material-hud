@@ -58,6 +58,21 @@ public final class Interactive
         }
     }
 
+    /**
+     * Блок, которым пользуются рукой, что бы в ней ни лежало: дверь, люк, калитка, рычаг, кнопка, повторитель,
+     * компаратор, датчик дневного света. Правый клик по нему блока не ставит.
+     */
+    public static boolean handOperated(BlockState state)
+    {
+        return (state.getBlock() instanceof DoorBlock door && door.type().canOpenByHand())
+                || (state.getBlock() instanceof TrapDoorBlock && ! state.is(net.minecraft.world.level.block.Blocks.IRON_TRAPDOOR))
+                || state.getBlock() instanceof FenceGateBlock
+                || state.getBlock() instanceof LeverBlock
+                || state.getBlock() instanceof net.minecraft.world.level.block.ButtonBlock
+                || state.getBlock() instanceof DiodeBlock
+                || state.getBlock() instanceof DaylightDetectorBlock;
+    }
+
     public static boolean eatsRightClick(Level level, BlockPos pos, BlockState state)
     {
         if (state.isAir())

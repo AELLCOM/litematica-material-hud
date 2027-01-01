@@ -70,7 +70,8 @@ public final class StateRepair
 
         StateFix.Fix plan = StateFix.plan(level, schematic, pos, wanted, world);
 
-        if (plan == null)
+        // Сервер отказывал слишком много раз: в чате уже сказано, что клетку мод пропускает
+        if (plan == null || AutoPlaceState.refused(pos))
         {
             return false;
         }
@@ -133,7 +134,7 @@ public final class StateRepair
             BlockState wanted = schematic.getBlockState(pos);
             BlockState world = level.getBlockState(pos);
 
-            if (wanted.isAir()
+            if (wanted.isAir() || AutoPlaceState.refused(pos)
                     || StateFix.plan(level, schematic, pos, wanted, world) == null)
             {
                 return false;
@@ -160,7 +161,10 @@ public final class StateRepair
         return BlockFamilies.isMultiface(wanted);
     }
 
-    /** Клетка схемы под прицелом Easy Place — та же трассировка, что у Litematica. */
+    /**
+     * Клетка схемы под прицелом Easy Place — та же трассировка, что у Litematica. Короткая запись метода считает воду
+     * преградой: под водой ни одна доводка не срабатывала, хотя ставился блок там как обычно.
+     */
     static @Nullable BlockHitResult target(Minecraft mc)
     {
         try
@@ -168,7 +172,8 @@ public final class StateRepair
             double range = EasyPlaceUtils.getValidBlockRange(mc);
             RayTraceUtils.RayTraceWrapper wrapper =
                     Configs.Generic.EASY_PLACE_FIRST.getBooleanValue()
-                            ? RayTraceUtils.getGenericTrace(mc.level, mc.player, range)
+                            ? RayTraceUtils.getGenericTrace(mc.level, mc.player, range, true,
+                                    Configs.InfoOverlays.INFO_OVERLAYS_TARGET_FLUIDS.getBooleanValue(), false)
                             : RayTraceUtils.getFurthestSchematicWorldTraceBeforeVanilla(mc.level,
                                     mc.player, range);
 

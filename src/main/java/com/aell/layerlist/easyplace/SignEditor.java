@@ -1,16 +1,25 @@
 package com.aell.layerlist.easyplace;
 
 import fi.dy.masa.litematica.world.SchematicWorldHandler;
+import java.util.HashMap;
 import fi.dy.masa.litematica.world.WorldSchematic;
+import java.util.Map;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.protocol.game.ServerboundSignUpdatePacket;
+import net.minecraft.util.Util;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.block.SignBlock;
 import net.minecraft.world.level.block.entity.SignBlockEntity;
 import net.minecraft.world.level.block.entity.SignText;
+import net.minecraft.world.phys.BlockHitResult;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -24,15 +33,46 @@ import org.jetbrains.annotations.Nullable;
  * выставлен до отправки пакета).
  *
  * Поэтому свежепоставленная табличка схемы отвечается сразу текстом из схемы, без экрана.
- * «Свежепоставленная» отличается от ручного редактирования по тексту: у только что
- * поставленной таблички все строки пусты. Уже заполненная табличка — это игрок кликнул
- * «редактировать», и экран открывается как обычно; так схемную табличку можно поправить
- * руками, а заполнение из схемы не зацикливается.
+ * «Свежепоставленная» — та, в чью клетку игрок только что кликал табличкой в руке ({@link #onClick}),
+ * и строки на ней пусты. Иначе игрок сам щёлкнул по табличке, чтобы подписать её (хоть бы и пустую
+ * сторону), и экран открывается как обычно.
  */
 @Environment(EnvType.CLIENT)
 public final class SignEditor
 {
+    /** Сколько ждём экран от сервера после установки таблички. */
+    private static final long WINDOW_MS = 10_000L;
+
+    /** Клетки, куда игрок (сам или через Easy Place) только что поставил табличку, и когда. */
+    private static final Map<BlockPos, Long> PLACED = new HashMap<>();
+
     private SignEditor() {}
+
+    public static void clear()
+    {
+        PLACED.clear();
+    }
+
+    /** Клик табличкой в руке: запоминаем клетку, куда она встанет. */
+    public static void onClick(LocalPlayer player, InteractionHand hand, BlockHitResult hit)
+    {
+        ItemStack stack = player.getItemInHand(hand);
+
+        if (stack.getItem() instanceof BlockItem item && item.getBlock() instanceof SignBlock)
+        {
+            long now = Util.getMillis();
+            PLACED.values().removeIf(at -> now - at > WINDOW_MS);
+            PLACED.put(new BlockPlaceContext(player, hand, stack, hit).getClickedPos().immutable(), now);
+        }
+    }
+
+    /** Экран прислали из-за установки, а не потому, что игрок щёлкнул по стоящей табличке. Один раз на клетку. */
+    private static boolean justPlaced(BlockPos pos)
+    {
+        Long at = PLACED.remove(pos);
+
+        return at != null && Util.getMillis() - at <= WINDOW_MS;
+    }
 
     /** true — экран не открывать: табличка схемы заполнена без него. */
     public static boolean handleOpen(BlockPos pos, boolean front)
@@ -58,8 +98,8 @@ public final class SignEditor
             return false;
         }
 
-        // Непустая табличка — игрок открыл редактирование сам: экран как в ванили
-        if (! blank(level.getBlockEntity(pos) instanceof SignBlockEntity sign
+        // Стоящая или непустая табличка — игрок открыл редактирование сам: экран как в ванили
+        if (! justPlaced(pos) || ! blank(level.getBlockEntity(pos) instanceof SignBlockEntity sign
                 ? sign.getText(front)
                 : null))
         {

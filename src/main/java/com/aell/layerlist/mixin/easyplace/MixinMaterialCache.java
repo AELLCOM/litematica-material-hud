@@ -129,6 +129,16 @@ public abstract class MixinMaterialCache
             }
         }
 
+        // То же для стебля росянки и прикреплённого стебля: пустота могла остаться в кеше с прошлых версий
+        BlockState instead = GrowingPlants.placeInstead(state);
+
+        if (instead != state)
+        {
+            cir.setReturnValue(new ItemStack(instead.getBlock()));
+
+            return;
+        }
+
         // Обтёсанного бревна нет, зато есть обычное и топор — ставим обычное, обтешем потом
         LocalPlayer player = Minecraft.getInstance().player;
         ItemStack plain = player == null ? null : Stripping.substitute(player, state);
@@ -186,6 +196,16 @@ public abstract class MixinMaterialCache
         if ((override == null || override.isEmpty()) && state.getBlock() instanceof LightBlock)
         {
             cir.setReturnValue(ItemData.lightStack(state));
+
+            return;
+        }
+
+        // Стебель росянки, прикреплённый стебель тыквы и арбуза: своего предмета нет, ставятся листом и семечком
+        BlockState instead = GrowingPlants.placeInstead(state);
+
+        if ((override == null || override.isEmpty()) && instead != state)
+        {
+            cir.setReturnValue(new ItemStack(instead.getBlock()));
 
             return;
         }

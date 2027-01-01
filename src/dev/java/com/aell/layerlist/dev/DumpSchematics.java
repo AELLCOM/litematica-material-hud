@@ -167,6 +167,8 @@ public final class DumpSchematics implements CovJob
     private final KPerf perf = new KPerf(this);
     private final KTrash trash = new KTrash(this);
     private final KDeselect deselect = new KDeselect(this);
+    /** 24.12.2026: исправления экрана «Схемы» по ревью ({@code LL_K_ONLY=review}). */
+    private final KReview review = new KReview(this);
     private final KHotkey hotkey = new KHotkey(this);
     private final KPoster poster = new KPoster(this);
     private final KQuality quality = new KQuality(this);
@@ -326,6 +328,7 @@ public final class DumpSchematics implements CovJob
             this.replace.cleanup();
             this.edit.cleanup();
             this.hotkey.cleanup();
+            this.review.cleanup();
             this.deselect.cleanup();
             this.trash.cleanup();
             this.naming.cleanup();
@@ -1154,6 +1157,16 @@ public final class DumpSchematics implements CovJob
             return true;
         }
 
+        // LL_K_ONLY=review — исправления экрана «Схемы» по ревью 24.12.2026: двойной щелчок, клавиши, таблица, слои
+        if ("review".equals(System.getenv("LL_K_ONLY")))
+        {
+            steps.addAll(this.review.steps());
+            steps.add(new Step("закрыть экран", 3_000L, m -> this.closeScreen()));
+            steps.add(new Step("снимки записаны", 10_000L, m -> this.shotsWritten()));
+            this.insertNext(steps);
+            return true;
+        }
+
         // LL_K_ONLY=skin — меню Litematica в цветах Material HUD: без перекраски и два варианта, GUI 2 и 3
         if ("skin".equals(System.getenv("LL_K_ONLY")))
         {
@@ -1176,6 +1189,29 @@ public final class DumpSchematics implements CovJob
             steps.addAll(this.poster.steps());
             steps.add(new Step("закрыть экран", 3_000L, client -> this.closeScreen()));
             steps.add(new Step("снимки записаны", 10_000L, client -> this.shotsWritten()));
+            this.insertNext(steps);
+            return true;
+        }
+
+        // LL_K_ONLY=previews — только модели превью всех схем (12.12.2026: проверка с шейдерами Iris)
+        if ("previews".equals(System.getenv("LL_K_ONLY")))
+        {
+            steps.add(new Step("шейдеры Iris", 3_000L, m -> this.logIris()));
+
+            for (SchematicEntry entry : entries)
+            {
+                String s = this.shortNames.getOrDefault(entry.path(), "f");
+                steps.add(new Step("выбор " + s, 5_000L, m -> this.select(entry)));
+                steps.add(new Step("превью " + s, 120_000L, m -> this.previewReady(entry, Integer.MAX_VALUE)));
+                steps.add(new Step("снимок " + s + " изометрия", 5_000L, this.settleShot(s + "-iso")));
+                steps.add(new Step("срез " + s, 3_000L, m -> this.cut(entry, 0.45)));
+                steps.add(new Step("модель среза " + s, 60_000L, m -> this.previewReady(entry, -1)));
+                steps.add(new Step("срез снят " + s, 3_000L, m -> this.cut(entry, 1.0)));
+            }
+
+            steps.add(new Step("шейдеры Iris в конце", 3_000L, m -> this.logIris()));
+            steps.add(new Step("закрыть экран", 3_000L, m -> this.closeScreen()));
+            steps.add(new Step("снимки записаны", 10_000L, m -> this.shotsWritten()));
             this.insertNext(steps);
             return true;
         }
@@ -1326,6 +1362,34 @@ public final class DumpSchematics implements CovJob
         steps.add(new Step("срез снят " + s, 3_000L, mc -> this.cut(entry, 1.0)));
         steps.add(new Step("материалы " + s, 120_000L, new MaterialsCheck(entry)));
         return steps;
+    }
+
+    /** Включён ли шейдерпак Iris (без Iris — так и пишем); только в лог, для {@code LL_K_ONLY=previews}. */
+    private boolean logIris()
+    {
+        try
+        {
+            Class<?> iris = Class.forName("net.irisshaders.iris.Iris");
+            Object inUse = iris.getMethod("isPackInUseQuick").invoke(null);
+            Object pack;
+
+            try
+            {
+                pack = iris.getMethod("getCurrentPackName").invoke(null);
+            }
+            catch (ReflectiveOperationException e)
+            {
+                pack = "?";
+            }
+
+            this.info("Iris: шейдерпак в работе = " + inUse + ", пак «" + pack + "»");
+        }
+        catch (ReflectiveOperationException | LinkageError e)
+        {
+            this.info("Iris: нет (" + e.getClass().getSimpleName() + ")");
+        }
+
+        return true;
     }
 
     String label(SchematicEntry entry)

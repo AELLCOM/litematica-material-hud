@@ -25,6 +25,7 @@ import net.minecraft.client.renderer.block.MovingBlockRenderState;
 import net.minecraft.client.renderer.block.dispatch.BlockStateModelPart;
 import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
 import net.minecraft.client.renderer.entity.state.EntityRenderState;
+import net.minecraft.client.renderer.feature.ItemFeatureRenderer;
 import net.minecraft.client.renderer.feature.ModelFeatureRenderer;
 import net.minecraft.client.renderer.feature.submit.SubmitNode;
 import net.minecraft.client.renderer.gizmos.DrawableGizmoPrimitives;
@@ -99,6 +100,12 @@ public final class GhostSubmits
     {
         Identifier texture = texture(type);
         return texture == null ? type : ENTITY_TYPES.computeIfAbsent(texture, RenderTypes::entityTranslucent);
+    }
+
+    private static boolean isGlint(RenderType type)
+    {
+        Identifier texture = texture(type);
+        return ItemFeatureRenderer.ENCHANTED_GLINT_ARMOR.equals(texture) || ItemFeatureRenderer.ENCHANTED_GLINT_ITEM.equals(texture);
     }
 
     private static @Nullable Identifier texture(RenderType type)
@@ -287,6 +294,13 @@ public final class GhostSubmits
                 int overlay, int tint, @Nullable TextureAtlasSprite sprite, int outline,
                 ModelFeatureRenderer.CrumblingOverlay crumbling)
         {
+            // Блеск зачарования отдельным слоем (отделанная броня, щит с узором) — аддитивный; полупрозрачный двойник
+            // залил бы броню его непрозрачной картинкой. У голограммы блеска нет, как и у предметов
+            if (isGlint(type))
+            {
+                return;
+            }
+
             this.out.submitModel(model, state, pose, translucent(type), light, overlay, withAlpha(tint, this.alpha), sprite,
                     outline, crumbling);
         }

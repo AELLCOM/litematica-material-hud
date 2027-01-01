@@ -58,6 +58,10 @@ public final class Theme
     public static final int ORANGE = 0xFFFB923C;
     public static final int YELLOW = 0xFFFACC15;
     public static final int CYAN   = 0xFF67E8F9;
+    /** Party: кнопка Party во вкладке «Материалы», «Распустить»/«Выйти» в её окне (04.12.2026). */
+    public static final int PARTY  = 0xFFC084FC;
+    /** Party не идёт: тот же фиолетовый, приглушённый. */
+    public static final int PARTY_DIM = 0xFF6F5590;
 
     public static final int PAD        = 10;
     public static final int GAP        = 4;

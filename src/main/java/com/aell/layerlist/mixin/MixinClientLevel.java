@@ -17,7 +17,11 @@ public abstract class MixinClientLevel
     @Inject(method = "setServerVerifiedBlockState", at = @At("HEAD"), require = 0)
     private void layerlist_onBlockChanged(BlockPos pos, BlockState state, int flags, CallbackInfo ci)
     {
-        LayerCountManager.getInstance().markDirty();
+        // Чужие фермы и вода вокруг схемы список не меняют: раньше каждый такой блок запускал счёт всей схемы заново
+        if (com.aell.layerlist.ghost.GhostMeshes.nearSchematic(pos))
+        {
+            LayerCountManager.getInstance().blocksChanged();
+        }
     }
 
     /**

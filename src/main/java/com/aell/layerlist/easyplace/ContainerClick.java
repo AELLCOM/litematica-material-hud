@@ -56,6 +56,12 @@ public final class ContainerClick
         return shouldPass(null);
     }
 
+    /** Правую кнопку нажали только что, а не держат со стройки. */
+    static boolean freshPress()
+    {
+        return ! heldLastTick;
+    }
+
     /**
      * То же для конкретного клика. Перехватывать можно только тот клик, который и есть
      * ручной клик по перекрестью: автоматический клик Easy Place уходит на другую клетку
@@ -154,7 +160,7 @@ public final class ContainerClick
         try
         {
             return fi.dy.masa.litematica.data.DataManager.getRenderLayerRange()
-                    .isPositionWithinRange(pos);
+                    .isPositionWithinRange(pos) && com.aell.layerlist.compat.ZoneClip.shown(pos);
         }
         catch (RuntimeException | LinkageError e)
         {

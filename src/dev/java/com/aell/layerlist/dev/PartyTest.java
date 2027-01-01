@@ -13,6 +13,8 @@ import com.aell.layerlist.schematics.gui.export.PlayerPicker;
 import com.aell.layerlist.schematics.gui.materials.ExportFormat;
 import com.aell.layerlist.schematics.gui.materials.MaterialLine;
 import com.aell.layerlist.schematics.gui.party.PartyWindow;
+import com.aell.layerlist.schematics.materials.BlockReplacements;
+import com.aell.layerlist.schematics.materials.SchematicMaterials;
 import com.aell.layerlist.storage.StorageIndex;
 import com.aell.layerlist.ui.kit.Button;
 import com.aell.layerlist.ui.kit.Layers;
@@ -25,6 +27,7 @@ import fi.dy.masa.litematica.schematic.placement.SchematicPlacement;
 import fi.dy.masa.litematica.selection.AreaSelection;
 import fi.dy.masa.litematica.selection.Box;
 import fi.dy.masa.malilib.util.LayerMode;
+import fi.dy.masa.malilib.util.position.LayerRange;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -44,6 +47,12 @@ import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.Style;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.core.Direction;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.util.Util;
 import org.jetbrains.annotations.Nullable;
 
@@ -89,6 +98,11 @@ public final class PartyTest implements CovJob
     private @Nullable LitematicaSchematic schematic;
     private String fingerprint = "";
     private int chatBefore;
+    /** Та же схема, записанная в файл: свои правки (замены, отключения) живут только у схем с файлом. */
+    private @Nullable LitematicaSchematic edited;
+    private String editedPrint = "";
+    private static final String EDITED_DIR = "dev-party";
+    private static final String EDITED = "dev-party-castle";
 
     @Override
     public String name()
@@ -176,6 +190,15 @@ public final class PartyTest implements CovJob
             // ===== Создание Party =====
             case 2 ->
             {
+                if (! this.dimShot)
+                {
+                    // Party ещё нет: кнопка тусклая фиолетовая — снимок до щелчка, отдельным кадром
+                    this.dimShot = true;
+                    shot(mc, "party-0-кнопка-тусклая");
+                    --this.stage;
+                    break;
+                }
+
                 Object pane = this.materials(mc);
                 this.check("экран «Схемы» открыт", this.gui(mc) != null, String.valueOf(mc.gui.screen()));
                 this.totals(pane, "таблица до Party — весь список", 200, 130, 64, 5, 1);
@@ -290,7 +313,7 @@ public final class PartyTest implements CovJob
                     click(mc, PartyWindow.TestHooks.share(window));
                 }
 
-                wait = 1800L;
+                wait = 3500L;
             }
             case 8 ->
             {
@@ -347,7 +370,7 @@ public final class PartyTest implements CovJob
                     this.clickRow(mc, window, 1);
                 }
 
-                wait = 900L;
+                wait = 3500L;
             }
             case 9 ->
             {
@@ -360,7 +383,7 @@ public final class PartyTest implements CovJob
                     this.clickRow(mc, window, 2);
                 }
 
-                wait = 900L;
+                wait = 3500L;
             }
             case 10 ->
             {
@@ -376,7 +399,7 @@ public final class PartyTest implements CovJob
                     this.clickRow(mc, window, 0);
                 }
 
-                wait = 900L;
+                wait = 3500L;
             }
             case 11 ->
             {
@@ -535,6 +558,11 @@ public final class PartyTest implements CovJob
             }
             case 19 ->
             {
+                // Идёт Party — её кнопка в шапке «Схем», в любой вкладке
+                Button head = KTrash.field(this.gui(mc), "partyHead");
+                this.check("в шапке «Схем» кнопка «Party #2»", head != null && head.visible() && head.label().equals("Party #2"),
+                        head == null ? "" : head.visible() + " " + head.label());
+                shot(mc, "party-7б-шапка-party");
                 this.invoke(this.gui(mc), "showMaterials", null, this.placement);
                 wait = 3500L;
             }
@@ -667,6 +695,9 @@ public final class PartyTest implements CovJob
                         && note(window).contains(NAME), window == null ? "" : note(window));
                 int[] box = window == null ? null : PartyWindow.TestHooks.noteAction(window, t("note.waiting.bind"));
                 this.check("кнопка «" + t("note.waiting.bind") + "» есть", box != null, "");
+                this.check("у принятой Party без схемы есть «" + t("note.waiting.leave") + "»", window != null
+                        && PartyWindow.TestHooks.noteAction(window, t("note.waiting.leave")) != null, "");
+                shot(mc, "party-9а-ожидает-схему-выйти");
 
                 if (box != null)
                 {
@@ -674,7 +705,7 @@ public final class PartyTest implements CovJob
                     SupportTest.moveMouse(mc, 3.0D, 3.0D);
                 }
 
-                wait = 1500L;
+                wait = 3500L;
             }
             case 28 ->
             {
@@ -713,6 +744,149 @@ public final class PartyTest implements CovJob
                 }
 
                 wait = 500L;
+            }
+            // ===== Свои правки схемы не меняют основу Party (04.12.2026) =====
+            case 31 ->
+            {
+                // Отпечаток считался по схеме с правками: у ведущего отключён песок душ — у участника «схемы нет»
+                this.edited = this.fileSchematic();
+                this.check("схема записана в файл и прочитана", this.edited != null, "");
+                Parties.base(this.edited);
+                wait = 2500L;
+            }
+            case 32 ->
+            {
+                Parties.Base base = Parties.base(this.edited);
+                this.editedPrint = base == null ? "" : base.fingerprint();
+                this.check("отпечаток схемы из файла тот же, что у схемы из мира", this.editedPrint.equals(this.fingerprint),
+                        this.editedPrint + " / " + this.fingerprint);
+
+                if (this.edited != null)
+                {
+                    int before = BlockReplacements.generation(this.edited);
+                    var replaced = BlockReplacements.replace(this.edited, Items.OAK_PLANKS, Blocks.SPRUCE_PLANKS);
+                    var disabled = BlockReplacements.disable(this.edited, Items.GLOWSTONE);
+                    var layer = BlockReplacements.disableLayer(this.edited, Items.STONE, 0);
+                    this.check("замена, отключение и отключение на слое приняты", replaced.ok() && disabled.ok() && layer.ok(),
+                            replaced.error() + " | " + disabled.error() + " | " + layer.error());
+                    this.check("палитра схемы правда изменилась", BlockReplacements.generation(this.edited) != before, "");
+                    Parties.base(this.edited);
+                }
+
+                wait = 2500L;
+            }
+            case 33 ->
+            {
+                Parties.Base base = Parties.base(this.edited);
+                String after = base == null ? "" : base.fingerprint();
+                this.check("с правками отпечаток Party прежний", ! after.isEmpty() && after.equals(this.editedPrint),
+                        after + " / " + this.editedPrint);
+
+                if (this.edited != null)
+                {
+                    // А свой список (таблица, HUD) правки видит: светокамня нет, елевые доски есть
+                    SchematicMaterials.ofLitematica(this.edited).whenComplete((rows, error) -> mc.execute(() ->
+                    {
+                        boolean glow = rows != null && rows.stream().anyMatch(row -> row.key().equals(GLOW));
+                        boolean spruce = rows != null && rows.stream().anyMatch(row -> row.key().equals("minecraft:spruce_planks"));
+                        this.check("в своём списке схемы правки видны (светокамня нет, доски еловые)",
+                                rows != null && ! glow && spruce, error == null ? String.valueOf(rows) : error.toString());
+                    }));
+                }
+
+                wait = 2500L;
+            }
+            case 34 ->
+            {
+                if (this.edited != null)
+                {
+                    BlockReplacements.revertAll(this.edited);
+                }
+
+                try
+                {
+                    Files.deleteIfExists(DataManager.getSchematicsBaseDirectory().resolve(EDITED_DIR).resolve(EDITED + ".litematic"));
+                }
+                catch (java.io.IOException e)
+                {
+                    CovOut.log(TAG + "файл схемы не удалён: " + e);
+                }
+            }
+            // ===== Клетки по участникам: доли вместе = недостача, в любом слое (04.12.2026) =====
+            case 35 ->
+            {
+                // Своя Party на двоих: доля #1 — камень 128, доски 66, светокамень 5; #2 — камень 72, доски 64, стекло 64, маяк 1
+                mc.gui.setScreen(null);
+                Parties.put(new Party("fixed1", NAME, List.of(self, FRIEND), this.fingerprint, true, Party.VIEW_MINE,
+                        "", "", Util.getMillis()));
+                server.execute(() -> {
+                    command(server, "gamemode survival @a");
+                    command(server, "clear @a");
+                    command(server, "give @a " + STONE + " 64");
+                    command(server, "tp @a " + (PLACE.getX() + 2.5D) + " " + PLACE.getY() + " " + (PLACE.getZ() + 11.5D) + " 180 30");
+                });
+                LayerCountManager.getInstance().markDirty();
+                wait = 5000L;
+            }
+            case 36 ->
+            {
+                this.hud("клетки: до стройки моя доля целиком", 128, 66, 0, 5, 0);
+                this.view(1);
+                wait = 3500L;
+            }
+            case 37 ->
+            {
+                this.hud("клетки: доля напарника #2 целиком", 72, 64, 64, 0, 1);
+                this.view(Party.VIEW_MINE);
+                mc.player.getInventory().setSelectedSlot(0);
+
+                // Пять камней — своими кликами по полу (клетки схемы (0..4, 0, 9)), 60 — напарник (слой y = 1, z 0..5)
+                for (int x = 0; x < 5; ++x)
+                {
+                    BlockPos floor = PLACE.offset(x, - 1, 9);
+                    mc.gameMode.useItemOn(mc.player, InteractionHand.MAIN_HAND, new BlockHitResult(
+                            new Vec3(floor.getX() + 0.5D, floor.getY() + 1.0D, floor.getZ() + 0.5D), Direction.UP, floor, false));
+                }
+
+                server.execute(() -> command(server, fill(PLACE, 0, 1, 0, 9, 1, 5, STONE)));
+                wait = 3500L;
+            }
+            case 38 ->
+            {
+                this.mineStone = this.hudStone();
+                this.check("моя доля камня не выросла от чужой стройки", this.mineStone <= 128L, String.valueOf(this.mineStone));
+                this.view(1);
+                wait = 3500L;
+            }
+            case 39 ->
+            {
+                long friend = this.hudStone();
+                this.check("после стройки доли вместе = недостача камня 200 − 65 = 135 (моя " + this.mineStone + " + #2 " + friend + ")",
+                        this.mineStone + friend == 135L, String.valueOf(this.mineStone + friend));
+                this.check("доля #2 не выросла", friend <= 72L, String.valueOf(friend));
+
+                // Режим одного слоя Litematica (y = 1): так у игрока и остались лишние блоки
+                LayerRange range = DataManager.getRenderLayerRange();
+                range.setLayerMode(LayerMode.SINGLE_LAYER);
+                range.setAxis(Direction.Axis.Y);
+                range.setLayerSingle(PLACE.getY() + 1);
+                this.view(Party.VIEW_MINE);
+                wait = 3500L;
+            }
+            case 40 ->
+            {
+                this.mineStone = this.hudStone();
+                this.view(1);
+                wait = 3500L;
+            }
+            case 41 ->
+            {
+                long friend = this.hudStone();
+                this.check("слой y = 1: доли вместе = недостача слоя 40 (моя " + this.mineStone + " + #2 " + friend + ")",
+                        this.mineStone + friend == 40L, String.valueOf(this.mineStone + friend));
+                DataManager.getRenderLayerRange().setLayerMode(LayerMode.ALL);
+                Parties.remove("fixed1");
+                server.execute(() -> command(server, fill(PLACE, 0, 0, 0, 9, 1, 9, "minecraft:air")));
             }
             default ->
             {
@@ -1025,6 +1199,36 @@ public final class PartyTest implements CovJob
         this.check(what + " (камень / доски / стекло / светокамень / маяк = " + want + ")", got.equals(want), got);
     }
 
+    private long mineStone;
+    private boolean dimShot;
+
+    /** Чью долю показывать в своей Party. */
+    private void view(int view)
+    {
+        Party party = Parties.byId("fixed1");
+
+        if (party != null)
+        {
+            Parties.put(party.withView(view));
+        }
+    }
+
+    /** «Не хватает» камня в HUD. */
+    private long hudStone()
+    {
+        long got = 0L;
+
+        for (MaterialListEntry entry : LayerCountManager.getInstance().getAllEntries())
+        {
+            if (StorageIndex.itemId(entry.getStack()).equals(STONE))
+            {
+                got += entry.getCountMissing();
+            }
+        }
+
+        return got;
+    }
+
     /** То же по списку HUD: схема не построена, «не хватает» = «всего». */
     private void hud(String what, long stone, long planks, long glass, long glow, long beacon)
     {
@@ -1057,6 +1261,28 @@ public final class PartyTest implements CovJob
         area.setExplicitOrigin(from);
         return LitematicaSchematic.createFromWorld(mc.level, area, new LitematicaSchematic.SchematicSaveInfo(false, false, true, false),
                 "dev", CovOut::log);
+    }
+
+    /** Схема стенда, записанная в файл и прочитанная из него. */
+    private @Nullable LitematicaSchematic fileSchematic()
+    {
+        try
+        {
+            Path dir = DataManager.getSchematicsBaseDirectory().resolve(EDITED_DIR);
+            Files.createDirectories(dir);
+
+            if (this.schematic == null || ! this.schematic.writeToFile(dir, EDITED, true))
+            {
+                return null;
+            }
+
+            return LitematicaSchematic.createFromFile(dir, EDITED + ".litematic");
+        }
+        catch (java.io.IOException | RuntimeException e)
+        {
+            CovOut.log(TAG + "запись схемы: " + e);
+            return null;
+        }
     }
 
     private static SchematicPlacement place(LitematicaSchematic schematic, BlockPos at, String name)

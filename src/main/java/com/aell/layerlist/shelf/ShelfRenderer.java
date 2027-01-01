@@ -22,7 +22,8 @@ public final class ShelfRenderer
     {
         ShelfIndex index = ShelfIndex.getInstance();
 
-        if (! index.isActive() || Minecraft.getInstance().player == null)
+        if (! index.isActive() || Minecraft.getInstance().player == null
+                || com.aell.layerlist.ghost.DigClear.on())
         {
             return;
         }

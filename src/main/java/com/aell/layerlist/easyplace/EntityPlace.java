@@ -69,8 +69,12 @@ public final class EntityPlace
 {
     /** Сколько ждать, пока поставленная сущность придёт с сервера, прежде чем кликать снова. */
     private static final long SPAWN_WAIT_MS = 750L;
-    /** Предмет в рамку и её поворот приходят обновлением данных сущности — быстрее. */
-    private static final long INTERACT_WAIT_MS = 350L;
+    /**
+     * Предмет в рамку и её поворот: следующий клик — только когда предыдущий вернулся с сервера ({@link Attempt#state}
+     * изменилось). Клик вдогонку проскакивал бы нужный угол, и предмет крутился бы без конца. Это срок на случай, когда
+     * ответа не будет вовсе.
+     */
+    private static final long INTERACT_WAIT_MS = 2500L;
     /** Столько раз подряд сервер может не принять клик, после чего голограмма отдыхает. */
     private static final int MAX_TRIES = 3;
     private static final long REST_MS = 10_000L;
@@ -134,7 +138,7 @@ public final class EntityPlace
         long now = Util.getMillis();
         Attempt attempt = ATTEMPTS.get(ghost.getId());
 
-        if (attempt != null && now < attempt.until())
+        if (attempt != null && now < attempt.until() && (attempt.resting() || attempt.state().equals(state)))
         {
             // Клик ушёл, ждём сущность с сервера: второй клик сейчас поставил бы вторую стойку
             // или ушёл бы в блок за голограммой. Отдыхающая после отказов голограмма не мешает блокам.
@@ -153,6 +157,13 @@ public final class EntityPlace
         {
             EpDebug.say("сущность " + ghost.getType() + " " + EpDebug.at(at) + ": нечего делать, в мире "
                     + (target.match().real() == null ? "пусто" : target.match().statuses()));
+            return false;
+        }
+
+        // «Не ставить блоки в воздух»: клик сущности — тоже только по настоящему блоку
+        if (NoAirPlace.on() && action.hit() != null && ! NoAirPlace.clickable(level, action.hit().getBlockPos()))
+        {
+            EpDebug.say("сущность " + ghost.getType() + " " + EpDebug.at(at) + ": под кликом пусто («Не ставить блоки в воздух»)");
             return false;
         }
 
@@ -214,7 +225,7 @@ public final class EntityPlace
         }));
 
         Pacing.mark();
-        ATTEMPTS.put(ghost.getId(), new Attempt(now + action.waitMs(), tries + 1, state, false));
+        ATTEMPTS.put(ghost.getId(), new Attempt(now + Math.max(action.waitMs(), InventorySync.settleMs() + 250L), tries + 1, state, false));
 
         if (ATTEMPTS.size() > 512)
         {
@@ -246,13 +257,15 @@ public final class EntityPlace
         {
             ++candidates;
 
-            if (! DataManager.getRenderLayerRange().isPositionWithinRange(BlockPos.containing(ghost.position())))
+            BlockPos cell = BlockPos.containing(ghost.position());
+
+            if (! DataManager.getRenderLayerRange().isPositionWithinRange(cell) || ! com.aell.layerlist.compat.ZoneClip.shown(cell))
             {
                 continue;
             }
 
             // Голограмму без предмета с собой режим «только из инвентаря» не рисует — и прицел её не видит
-            if (SchematicEntities.hiddenByInventory(ghost))
+            if (SchematicEntities.hiddenByInventory(ghost) || SchematicEntities.hiddenByParty(ghost))
             {
                 continue;
             }
@@ -343,11 +356,11 @@ public final class EntityPlace
 
             if (have.getItem().isEmpty())
             {
-                return new Action("предмет в рамку", stack -> ItemData.same(stack, content), content.copyWithCount(1),
+                return new Action("предмет в рамку", stack -> SchematicEntities.sameContent(stack, content), content.copyWithCount(1),
                         null, null, have, false, INTERACT_WAIT_MS);
             }
 
-            if (ItemData.same(have.getItem(), content) && have.getRotation() != want.getRotation())
+            if (SchematicEntities.sameContent(have.getItem(), content) && have.getRotation() != want.getRotation())
             {
                 // Каждый клик по рамке с предметом поворачивает его на 45°
                 return new Action("поворот предмета в рамке", null, ItemStack.EMPTY, null, null, have, false,
@@ -379,7 +392,7 @@ public final class EntityPlace
      * Стойка встаёт у низа клетки, куда кликнули, и падает: на плите она окажется на
      * половине блока. Поэтому клетка спавна — та, чей низ на высоте стойки или чуть выше.
      */
-    private static @Nullable Action stand(ClientLevel level, Entity ghost)
+    private static @Nullable Object stand(ClientLevel level, Entity ghost)
     {
         Vec3 p = ghost.position();
         BlockPos at = BlockPos.containing(p.x, Math.ceil(p.y - 1.0E-4D), p.z);
@@ -388,6 +401,12 @@ public final class EntityPlace
         if (! level.noCollision(null, box) || ! level.getEntities((Entity) null, box).isEmpty())
         {
             return null;
+        }
+
+        // Под стойкой пусто: предмет ставит её с гравитацией, и она упала бы мимо места — а за ней следующая
+        if (level.noCollision(null, new AABB(box.minX, p.y - 0.75D, box.minZ, box.maxX, p.y, box.maxZ)))
+        {
+            return ghost.isNoGravity() ? new Skip("no_gravity") : null;
         }
 
         BlockHitResult hit = support(level, at);
@@ -641,20 +660,7 @@ public final class EntityPlace
             return hand;
         }
 
-        // Запертую ячейку не затираем: предмет встаёт в открытую, рука переходит на неё
-        int slot = com.aell.layerlist.core.HotbarLocks.target(player.getInventory());
-
-        if (slot < 0)
-        {
-            return null;
-        }
-
-        player.getInventory().setSelectedSlot(slot);
-        ItemStack stack = sample.copyWithCount(1);
-        player.getInventory().setItem(slot, stack);
-        mc.gameMode.handleCreativeModeItemAdd(stack, 36 + slot);
-
-        return InteractionHand.MAIN_HAND;
+        return Hands.give(mc, player, sample.copyWithCount(1)) ? InteractionHand.MAIN_HAND : null;
     }
 
     private static String stateOf(SchematicEntities.Match match)

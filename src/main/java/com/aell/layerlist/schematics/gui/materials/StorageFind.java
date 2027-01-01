@@ -2,6 +2,7 @@ package com.aell.layerlist.schematics.gui.materials;
 
 import com.aell.layerlist.config.LayerListConfigs;
 import com.aell.layerlist.schematics.materials.MaterialRow;
+import com.aell.layerlist.storage.AllChestsSearch;
 import com.aell.layerlist.storage.ChosenStorages;
 import com.aell.layerlist.storage.StorageIndex;
 import com.aell.layerlist.storage.StorageSearch;
@@ -40,6 +41,8 @@ public final class StorageFind
         IN_ENDER,
         /** Этот предмет уже искали — поиск выключен. */
         CLEARED,
+        /** Включён «Подсветить все сундуки»: поиск одного предмета при нём ничего не меняет. */
+        ALL_CHESTS,
         NO_WORLD
     }
 
@@ -53,7 +56,8 @@ public final class StorageFind
     {
         StorageSearch search = StorageSearch.getInstance();
 
-        return search.isActive() && search.colorFor(stack) != null && search.markedItems().size() == 1;
+        return ! AllChestsSearch.enabled() && search.isActive() && search.colorFor(stack) != null
+                && search.markedItems().size() == 1;
     }
 
     /** Отметить хранилища с предметом строки или, если он уже отмечен, выключить поиск. Клиентский поток. */
@@ -66,6 +70,11 @@ public final class StorageFind
             return new Result(Outcome.NO_WORLD, 0);
         }
 
+        if (AllChestsSearch.enabled())
+        {
+            return new Result(Outcome.ALL_CHESTS, 0);
+        }
+
         StorageSearch search = StorageSearch.getInstance();
 
         if (marking(row.stack()))
@@ -74,8 +83,8 @@ public final class StorageFind
             return new Result(Outcome.CLEARED, 0);
         }
 
-        // Метки над хранилищами ставятся по виду предмета. Узорный флаг (горшок с черепками, голова игрока), которого
-        // нет ни в одном известном хранилище, так отметил бы сундуки с обычными флагами — а колонка «В сундуках» говорит 0
+        // Узорного флага (горшка с черепками, головы игрока) нет ни в одном известном хранилище — говорим об этом
+        // сразу: метки сверяют узор (с 1.0.48), так что отмечать было бы нечего, а колонка «В сундуках» говорит 0
         if (com.aell.layerlist.core.DataItems.dataId(row.stack()) != null)
         {
             String where = StorageIndex.scope(mc);

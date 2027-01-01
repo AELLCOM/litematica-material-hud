@@ -7,6 +7,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.CaveVines;
 import net.minecraft.world.level.block.CaveVinesBlock;
 import net.minecraft.world.level.block.CaveVinesPlantBlock;
@@ -17,6 +18,7 @@ import net.minecraft.world.level.block.HangingRootsBlock;
 import net.minecraft.world.level.block.WeepingVinesBlock;
 import net.minecraft.world.level.block.WeepingVinesPlantBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -69,6 +71,15 @@ public final class GrowingPlants
      */
     public static boolean satisfies(BlockState schematic, BlockState world)
     {
+        BlockState instead = placeInstead(schematic);
+
+        if (instead != schematic)
+        {
+            return world.is(instead.getBlock()) && (! schematic.is(Blocks.BIG_DRIPLEAF_STEM)
+                    || world.getValue(BlockStateProperties.HORIZONTAL_FACING)
+                            == schematic.getValue(BlockStateProperties.HORIZONTAL_FACING));
+        }
+
         if (world.isAir() || ! is(schematic))
         {
             return false;
@@ -84,6 +95,26 @@ public final class GrowingPlants
     }
 
     /**
+     * Блок, который ставится вместо того, что в схеме, а нужный вырастает из него сам. Стебель большой росянки получается
+     * из листа, когда над ним появляется следующий лист; прикреплённый стебель тыквы и арбуза — из обычного, когда рядом
+     * созреет плод. Своего клика у обоих нет, и раньше такие клетки пропускались: росянка в схеме не строилась вовсе.
+     */
+    public static BlockState placeInstead(BlockState schematic)
+    {
+        if (schematic.is(Blocks.BIG_DRIPLEAF_STEM))
+        {
+            return Blocks.BIG_DRIPLEAF.withPropertiesOf(schematic);
+        }
+
+        if (schematic.is(Blocks.ATTACHED_PUMPKIN_STEM))
+        {
+            return Blocks.PUMPKIN_STEM.defaultBlockState();
+        }
+
+        return schematic.is(Blocks.ATTACHED_MELON_STEM) ? Blocks.MELON_STEM.defaultBlockState() : schematic;
+    }
+
+    /**
      * Для списка материалов: в мире стоит то же растение, что в схеме. Голова на месте тела
      * и тело на месте головы — норма (колонна достраивается или растёт дальше), возраст не
      * важен: при установке он случайный. Важны две вещи, которые теперь доводит Easy Place:
@@ -92,6 +123,12 @@ public final class GrowingPlants
      */
     public static boolean sameForList(BlockState schematic, BlockState world)
     {
+        // Посаженный стебель прикрепится сам, когда рядом созреет плод; лист росянки станет стеблем под следующим листом
+        if (placeInstead(schematic) != schematic)
+        {
+            return satisfies(schematic, world);
+        }
+
         if (! sameFamily(schematic, world))
         {
             return false;
@@ -110,6 +147,12 @@ public final class GrowingPlants
             BlockState schematic, BlockState world)
     {
         return is(schematic) && world.canBeReplaced() && ! placed(schematic).canSurvive(level, pos);
+    }
+
+    /** Соседние клетки одной колонны: то же растение, что бы в них ни просила схема, голову или тело. */
+    public static boolean sameColumn(BlockState schematic, BlockState next)
+    {
+        return sameFamily(schematic, next) || (is(schematic) && next.is(schematic.getBlock()));
     }
 
     /** Одна и та же лоза: голова и тело одного растения считаются одним. */

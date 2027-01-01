@@ -38,6 +38,9 @@ public abstract class MixinChunkRendererSchematicPotting
     @Shadow
     protected ChunkCacheSchematic clientWorldView;
 
+    @Shadow
+    protected ChunkCacheSchematic schematicWorldView;
+
     // Первое isAir в методе — у состояния мира: «клетка пуста, голограмму рисовать». Для пустого
     // горшка под цветок отвечаем «пуста», и Litematica рисует голограмму, а не прячет её.
     @ModifyExpressionValue(method = "renderBlocksAndOverlay",
@@ -75,6 +78,26 @@ public abstract class MixinChunkRendererSchematicPotting
         {
             PotPlantRender.end();
         }
+    }
+
+    /**
+     * Ваза без узора (или с одним узором на всех сторонах), повёрнутая не как в схеме: выглядит она так же, и Easy
+     * Place поворота для неё не подбирает — оверлей «не то состояние» на такой вазе был бы ложным (05.12.2026).
+     */
+    @WrapOperation(method = "renderBlocksAndOverlay",
+            at = @At(value = "INVOKE",
+                    target = "Lfi/dy/masa/litematica/render/schematic/ChunkRendererSchematicVbo;getOverlayType(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/block/state/BlockState;)Lfi/dy/masa/litematica/util/OverlayType;"),
+            require = 0, allow = 1)
+    private OverlayType layerlist$potAnyFacing(ChunkRendererSchematicVbo self, BlockState schematic, BlockState client,
+            Operation<OverlayType> original, @Local(argsOnly = true) BlockPos pos)
+    {
+        if (schematic != client && client.is(schematic.getBlock())
+                && com.aell.layerlist.easyplace.ItemData.potAnyFacing(this.schematicWorldView, pos, schematic))
+        {
+            schematic = com.aell.layerlist.easyplace.ItemData.potFacingOf(schematic, client, true);
+        }
+
+        return original.call(self, schematic, client);
     }
 
     @Inject(method = "getOverlayType", at = @At("HEAD"), cancellable = true, require = 0)

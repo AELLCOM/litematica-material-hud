@@ -96,41 +96,137 @@ public final class Hands
                 continue;
             }
 
-            try
+            int before = inventory.getSelectedSlot();
+
+            if (fromStorage(Minecraft.getInstance(), slot, stack) && tool.test(player.getMainHandItem()))
             {
-                fi.dy.masa.litematica.util.InventoryUtils.setPickedItemToHand(slot, stack.copy(),
-                        Minecraft.getInstance());
-            }
-            catch (RuntimeException | LinkageError e)
-            {
-                return null;
+                return InteractionHand.MAIN_HAND;
             }
 
-            return tool.test(player.getMainHandItem()) ? InteractionHand.MAIN_HAND : null;
+            // Обмен придержали (ответ сервера ещё в пути), а ячейку Litematica уже переключила — вернём прежнюю
+            inventory.setSelectedSlot(before);
+
+            return null;
         }
 
-        // Творческий режим: инструмента нет — кладём образец в выбранный слот, как pick-block Litematica
         ItemStack sample = creativeSample(player, tool);
-        Minecraft mc = Minecraft.getInstance();
 
-        if (sample != null && mc.gameMode != null)
+        return sample != null && give(Minecraft.getInstance(), player, sample) ? InteractionHand.MAIN_HAND : null;
+    }
+
+    /**
+     * Творческий режим: предмет «из ничего» в руку, ничего не затирая. Пустая ячейка хотбара, а если таких нет — вещь из
+     * выбранной сначала уезжает в рюкзак. {@code false} — места не нашлось.
+     */
+    static boolean give(Minecraft mc, LocalPlayer player, ItemStack stack)
+    {
+        if (mc.gameMode == null)
         {
-            // Запертую ячейку не затираем: образец встаёт в открытую, рука переходит на неё
-            int slot = com.aell.layerlist.core.HotbarLocks.target(inventory);
-
-            if (slot < 0)
-            {
-                return null;
-            }
-
-            inventory.setSelectedSlot(slot);
-            inventory.setItem(slot, sample);
-            mc.gameMode.handleCreativeModeItemAdd(sample, 36 + slot);
-
-            return InteractionHand.MAIN_HAND;
+            return false;
         }
 
-        return null;
+        Inventory inventory = player.getInventory();
+        int hand = inventory.getSelectedSlot();
+
+        // Сначала пустые ячейки (рука — первой), потом те, что можно освободить. Запертые не трогаем
+        for (boolean empty : new boolean[] { true, false })
+        {
+            for (int i = 0; i < Inventory.getSelectionSize(); ++i)
+            {
+                int slot = (hand + i) % Inventory.getSelectionSize();
+
+                if (com.aell.layerlist.core.HotbarLocks.locked(slot)
+                        || (empty && ! inventory.getItem(slot).isEmpty()) || ! stash(mc, player, slot))
+                {
+                    continue;
+                }
+
+                putCreative(mc, player, slot, stack);
+                inventory.setSelectedSlot(slot);
+
+                return true;
+            }
+        }
+
+        EpDebug.say("творческий режим: в инвентаре нет места под " + stack.getItem() + ", вещи в хотбаре не трогаю");
+
+        return false;
+    }
+
+    /**
+     * Творческий режим: освободить ячейку хотбара — вещь уезжает в свободную ячейку рюкзака. Рюкзак полон — ячейкой
+     * можно пожертвовать, только если в ней обычный предмет без своих данных: такой берётся из меню заново.
+     */
+    static boolean stash(Minecraft mc, LocalPlayer player, int hotbar)
+    {
+        Inventory inventory = player.getInventory();
+        ItemStack have = inventory.getItem(hotbar);
+
+        if (have.isEmpty())
+        {
+            return true;
+        }
+
+        for (int slot = Inventory.getSelectionSize(); slot < inventory.getNonEquipmentItems().size(); ++slot)
+        {
+            if (inventory.getItem(slot).isEmpty())
+            {
+                ItemStack moved = have.copy();
+                inventory.setItem(slot, moved);
+                mc.gameMode.handleCreativeModeItemAdd(moved, slot);
+
+                return true;
+            }
+        }
+
+        return have.getComponentsPatch().isEmpty();
+    }
+
+    static void putCreative(Minecraft mc, LocalPlayer player, int hotbar, ItemStack stack)
+    {
+        player.getInventory().setItem(hotbar, stack);
+        mc.gameMode.handleCreativeModeItemAdd(stack, 36 + hotbar);
+    }
+
+    /**
+     * Предмет из инвентаря (не из хотбара) в руку штатным pick-block Litematica; {@code false} — Litematica не смогла.
+     *
+     * <p>В творческом режиме Litematica кладёт копию в хотбар только у клиента: серверу о ней говорит тот, кто её
+     * позвал (сама она шлёт пакет следом, в {@code schematicWorldPickBlock}). Без пакета сервер кликал тем, что
+     * лежало в ячейке раньше, — вместо подушки на сундук вставал второй сундук (06.12.2026).
+     */
+    public static boolean fromStorage(Minecraft mc, int slot, ItemStack stack)
+    {
+        try
+        {
+            fi.dy.masa.litematica.util.InventoryUtils.setPickedItemToHand(slot, stack.copy(), mc);
+        }
+        catch (RuntimeException | LinkageError e)
+        {
+            return false;
+        }
+
+        LocalPlayer player = mc.player;
+
+        if (player != null && player.hasInfiniteMaterials() && mc.gameMode != null)
+        {
+            mc.gameMode.handleCreativeModeItemAdd(player.getMainHandItem(), 36 + player.getInventory().getSelectedSlot());
+        }
+
+        return true;
+    }
+
+    /**
+     * Сказать серверу о выбранной ячейке сейчас же. Клик правой кнопкой делает это сам, а удар
+     * ({@code startDestroyBlock}) — нет: сервер счёл бы его сделанным прежним предметом, и то, что ломается с одного
+     * удара, вернулось бы на место.
+     */
+    static void sendSelectedSlot(Minecraft mc)
+    {
+        if (mc.gameMode != null)
+        {
+            ((com.aell.layerlist.mixin.easyplace.IMixinMultiPlayerGameMode) mc.gameMode).layerlist$sendCarriedItem();
+        }
     }
 
     /** Есть ли предмет где-нибудь у игрока — без смены слота и без pick-block. */

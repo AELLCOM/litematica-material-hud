@@ -45,7 +45,8 @@ import org.slf4j.LoggerFactory;
  * Кнопка «Перенести всё необходимое» над панелью у открытого контейнера. Щелчок забирает из контейнера
  * ровно столько, сколько не хватает по строкам текущей страницы панели (недостающее минус то, что уже с
  * собой): нужная целиком стопка — Shift+кликом, из большей — ровно нехватка, остаток остаётся в контейнере.
- * Слоты игрока, результат крафта и торговли не трогаются.
+ * Слоты игрока, результат крафта и торговли не трогаются. Выход печи берётся только стопкой целиком, даже если нужно
+ * меньше: положить остаток обратно в него игра не даёт.
  *
  * <p>Щелчок ловится раньше всех ({@code MixinMouseHandlerTransfer}, {@code MouseHandler.onButton}):
  * моды с оверлеями поверх экрана контейнера могут забрать его до {@code Screen.mouseClicked}. Щелчки по
@@ -111,6 +112,7 @@ public final class TransferButton
     /** Экран, на котором автоперенос уже отработал (или решил не работать). */
     private static @Nullable Screen autoSeen;
     private static int autoWait;
+    private static @Nullable Object level;
 
     private TransferButton() {}
 
@@ -133,7 +135,7 @@ public final class TransferButton
     {
         for (Slot slot : menu.slots)
         {
-            if (source(slot))
+            if (source(menu, slot))
             {
                 return true;
             }
@@ -143,11 +145,14 @@ public final class TransferButton
     }
 
     /** Слот, из которого можно забирать: не инвентарь игрока и не выход крафта/торговли. */
-    private static boolean source(Slot slot)
+    private static boolean source(AbstractContainerMenu menu, Slot slot)
     {
+        // Результат ткацкого станка лежит в обычном SimpleContainer, по типу его не узнать, а Shift+клик по нему
+        // крафтит всю стопку флагов
         return ! (slot.container instanceof Inventory) && ! (slot.container instanceof CraftingContainer)
                 && ! (slot.container instanceof ResultContainer) && ! (slot instanceof ResultSlot)
-                && ! (slot instanceof MerchantResultSlot);
+                && ! (slot instanceof MerchantResultSlot)
+                && ! (menu instanceof net.minecraft.world.inventory.LoomMenu loom && slot == loom.getResultSlot());
     }
 
     static void forget()
@@ -413,6 +418,8 @@ public final class TransferButton
     {
         final ItemStack required;
         int left;
+        /** Что-то взято стопкой целиком из слота, куда не положить обратно: лишнее этой строки не возвращаем. */
+        boolean whole;
 
         Need(ItemStack required, int left)
         {
@@ -498,13 +505,19 @@ public final class TransferButton
         {
             try
             {
-                fi.dy.masa.litematica.materials.MaterialListUtils.updateAvailableCounts(live, player);
+                com.aell.layerlist.core.MaterialRows.recountAvailable(live, player);
             }
             catch (LinkageError | RuntimeException e)
             {
                 // Другая Litematica — остаётся счёт из строки
             }
         }
+
+        // Две строки об одном и том же предмете сводятся в одну нехватку. Иначе обе считали одни и те же предметы в
+        // инвентаре своими: сверка видела у каждой «лишнее», возвращала его в сундук, следующим проходом добирала —
+        // и так по кругу (05.12.2026: обычные вазы, записанные в схеме двумя способами, шли двумя строками)
+        List<ItemStack> stacks = new ArrayList<>();
+        List<int[]> sums = new ArrayList<>();
 
         for (int i = 0; i < page.size(); ++i)
         {
@@ -513,11 +526,31 @@ public final class TransferButton
             // узорные из рюкзака, а поставить их на место обычного мод не даст (13.11.2026)
             int have = DataItems.canCarry(entry.getStack()) ? DataItems.available(player, entry.getStack())
                     : live.get(i).getCountAvailable();
-            int left = entry.getCountMissing() - have;
+            int known = -1;
+
+            for (int k = 0; k < stacks.size() && known < 0; ++k)
+            {
+                known = matches(entry.getStack(), stacks.get(k)) && matches(stacks.get(k), entry.getStack()) ? k : -1;
+            }
+
+            if (known < 0)
+            {
+                stacks.add(entry.getStack());
+                sums.add(new int[]{entry.getCountMissing(), have});
+            }
+            else
+            {
+                sums.get(known)[0] += entry.getCountMissing();
+            }
+        }
+
+        for (int k = 0; k < stacks.size(); ++k)
+        {
+            int left = sums.get(k)[0] - sums.get(k)[1];
 
             if (left > 0)
             {
-                needs.add(new Need(entry.getStack(), left));
+                needs.add(new Need(stacks.get(k), left));
             }
         }
 
@@ -584,7 +617,7 @@ public final class TransferButton
     {
         for (Slot slot : menu.slots)
         {
-            if (! source(slot) || ! slot.hasItem() || ! slot.mayPickup(player) || planned(moves, slot))
+            if (! source(menu, slot) || ! slot.hasItem() || ! slot.mayPickup(player) || planned(moves, slot))
             {
                 continue;
             }
@@ -608,7 +641,7 @@ public final class TransferButton
     {
         for (Slot slot : menu.slots)
         {
-            if (! source(slot) || ! slot.hasItem() || ! slot.mayPickup(player) || ! shulker(slot.getItem())
+            if (! source(menu, slot) || ! slot.hasItem() || ! slot.mayPickup(player) || ! shulker(slot.getItem())
                     || planned(moves, slot))
             {
                 continue;
@@ -649,7 +682,7 @@ public final class TransferButton
         return free;
     }
 
-    private static boolean shulker(ItemStack stack)
+    public static boolean shulker(ItemStack stack)
     {
         return stack.getItem() instanceof net.minecraft.world.item.BlockItem block
                 && block.getBlock() instanceof net.minecraft.world.level.block.ShulkerBoxBlock;
@@ -685,7 +718,7 @@ public final class TransferButton
         return counts;
     }
 
-    private static boolean matches(ItemStack stack, ItemStack required)
+    public static boolean matches(ItemStack stack, ItemStack required)
     {
         // Строке обычного флага узорный того же цвета не годится — и наоборот (13.11.2026: забирал узорные)
         return DataItems.canCarry(required) ? ItemData.same(stack, required) : ItemStack.isSameItem(stack, required);
@@ -803,6 +836,18 @@ public final class TransferButton
      */
     public static void onClientTick(Minecraft mc)
     {
+        // Выход из мира или переход на другой: запомненный экран контейнера держит игрока, а тот — весь прежний мир.
+        // Заодно отпускаем то же у карточек флагов — своего тика у них нет
+        if (mc.level != level)
+        {
+            level = mc.level;
+            forget();
+            autoSeen = null;
+            BannerCard.close();
+            BannerPin.forgetWorld();
+            LoomGuide.forgetWorld();
+        }
+
         autoTick(mc);
         Job current = job;
 
@@ -879,8 +924,11 @@ public final class TransferButton
         }
 
         ItemStack stack = move.slot().getItem().copy();
+        // Выход (печи) только отдаёт: часть стопки в нём не оставить, берём всю и сверкой обратно не возвращаем
+        boolean takeOnly = ! move.slot().mayPlace(stack);
+        move.need().whole |= takeOnly;
         // Больше стопки за раз не взять; Shift+клик, который лёг бы в запертую ячейку хотбара, идёт щелчками ниже
-        int need = Math.min(move.need().left, stack.getCount());
+        int need = takeOnly ? stack.getCount() : Math.min(move.need().left, stack.getCount());
 
         if (stack.getCount() <= need && ! shiftHitsLocked(current.screen.getMenu(), stack))
         {
@@ -1081,7 +1129,11 @@ public final class TransferButton
     {
         current.clicks.clear();
 
-        if (current.home < 0 || mc.gameMode == null || current.screen.getMenu().getCarried().isEmpty())
+        AbstractContainerMenu menu = current.screen.getMenu();
+
+        // В выход печи обратно не положить (щелчок по нему только добрал бы ещё) — курсор игра отдаст в инвентарь сама
+        if (current.home < 0 || mc.gameMode == null || menu.getCarried().isEmpty()
+                || ! menu.slots.get(current.home).mayPlace(menu.getCarried()))
         {
             return false;
         }
@@ -1228,7 +1280,8 @@ public final class TransferButton
 
             if (over > 0)
             {
-                back += giveBack(job, need.required, over);
+                // Стопку, взятую из выхода целиком, по чужим слотам не раскладываем (вход печи переплавил бы её)
+                back += need.whole ? 0 : giveBack(job, need.required, over);
                 need.left = 0;
             }
             else
@@ -1291,7 +1344,9 @@ public final class TransferButton
 
             for (Slot slot : menu.slots)
             {
-                if (! source(slot) || ! slot.mayPlace(stack))
+                // В печи пустой вход — не склад: лишнее там переплавилось бы, кладём только к такому же предмету
+                if (! source(menu, slot) || ! slot.mayPlace(stack)
+                        || (menu instanceof net.minecraft.world.inventory.AbstractFurnaceMenu && ! slot.hasItem()))
                 {
                     continue;
                 }

@@ -152,7 +152,8 @@ public final class PlacementOps
     }
 
     /** Убранные вместе с файлом размещения и выгруженные схемы — чтобы «Отменить» вернула их как были. */
-    public record Detached(List<SchematicPlacement> placements, List<LitematicaSchematic> schematics)
+    public record Detached(List<SchematicPlacement> placements, List<LitematicaSchematic> schematics,
+            List<PlacementGroups.Kept> groups)
     {
         public boolean isEmpty()
         {
@@ -188,6 +189,7 @@ public final class PlacementOps
         }
 
         SchematicPlacementManager manager = DataManager.getSchematicPlacementManager();
+        List<PlacementGroups.Kept> groups = PlacementGroups.get().keep(placements);
 
         for (SchematicPlacement p : placements)
         {
@@ -204,7 +206,7 @@ public final class PlacementOps
             }
         }
 
-        return new Detached(List.copyOf(placements), List.copyOf(unloaded));
+        return new Detached(List.copyOf(placements), List.copyOf(unloaded), groups);
     }
 
     /** Вернуть убранное {@link #detach}: схемы — в «Загруженные», размещения — в менеджер (без сообщений). */
@@ -224,6 +226,8 @@ public final class PlacementOps
                 manager.addSchematicPlacement(p, false);
             }
         }
+
+        PlacementGroups.get().restore(detached.groups());
     }
 
     /**

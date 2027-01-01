@@ -84,10 +84,34 @@ public final class SchematicMaterials
     private record Tally(Object2IntOpenHashMap<BlockState> blocks, Object2IntOpenHashMap<DataItems.Key> data,
                          Object2IntOpenHashMap<DataItems.Key> entities) {}
 
-    /** Регион схемы, снятый на клиентском потоке, чтобы фону не ходить в Litematica за списками. */
+    /**
+     * Регион схемы, снятый на клиентском потоке, чтобы фону не ходить в Litematica за списками.
+     *
+     * @param originY  Y позиции региона в схеме: от неё отсчитаны сущности
+     * @param minY     Y нижней клетки региона: от него отсчитаны клетки (при отрицательной высоте он ниже позиции)
+     * @param original регион, каким он был в файле (основа Party); {@code null} — считать как есть, с правками
+     */
     private record Region(String name, LitematicaBlockStateContainer container,
                           @Nullable Map<BlockPos, CompoundData> blockEntities,
-                          @Nullable List<LitematicaSchematic.EntityInfo> entities, int offsetY) {}
+                          @Nullable List<LitematicaSchematic.EntityInfo> entities, int originY, int minY,
+                          BlockReplacements.@Nullable Original original)
+    {
+        /** Состояние клетки — исходное, если регион считается по файлу. */
+        BlockState state(int x, int y, int z)
+        {
+            if (this.original == null)
+            {
+                return this.container.get(x, y, z);
+            }
+
+            Vec3i size = this.container.getSize();
+            long index = ((long) y * size.getZ() + z) * size.getX() + x;
+            int id = this.original.cells().containsKey(index) ? this.original.cells().get(index)
+                    : this.container.getArray().getAt(index);
+
+            return this.original.state(this.container.getPalette(), id);
+        }
+    }
 
     /**
      * Все материалы схемы: строки в порядке «больше всего — выше», при равенстве по названию.
@@ -119,7 +143,9 @@ public final class SchematicMaterials
 
     /**
      * Вся схема без «Считать до Y» и всегда с сущностями — основа делёжа Party: у всех участников с той же
-     * схемой список один и тот же, какие бы настройки счёта у кого ни стояли.
+     * схемой список один и тот же, какие бы настройки счёта у кого ни стояли. Считается схема, какой она
+     * лежит в файле: свои замены и отключения блоков, слоёв и сущностей ({@link BlockReplacements}) у каждого
+     * свои, по чату не передаются — с ними отпечаток у ведущего и участника не сошёлся бы.
      */
     public static CompletableFuture<List<MaterialRow>> ofLitematicaWhole(LitematicaSchematic schematic)
     {
@@ -229,8 +255,14 @@ public final class SchematicMaterials
         }
 
         Map<Block, Object2IntOpenHashMap<BlockState>> byBlock = new LinkedHashMap<>();
-        states.forEach((state, count) -> byBlock.computeIfAbsent(state.getBlock(), block -> new Object2IntOpenHashMap<>())
-                .put(state, (int) Math.min(Integer.MAX_VALUE, count)));
+        // Отключён после замены — строка того блока, что вернёт «Включить», а не того, что в файле
+        Map<Block, Block> kept = BlockReplacements.kept(schematic);
+        states.forEach((state, count) ->
+        {
+            Block to = kept.get(state.getBlock());
+            byBlock.computeIfAbsent(state.getBlock(), block -> new Object2IntOpenHashMap<>())
+                    .addTo(to == null ? state : ReplacementStates.carry(state, to), (int) Math.min(Integer.MAX_VALUE, count));
+        });
 
         Availability have = Availability.capture();
         Map<String, MaterialRow> rows = new LinkedHashMap<>();
@@ -379,10 +411,11 @@ public final class SchematicMaterials
 
     /**
      * Клетки контейнера по номерам палитры: без {@code get(x, y, z)} и хеша на каждую клетку.
-     * Воздух и пустота структуры не нужны — их и HUD пропускает.
+     * Воздух и пустота структуры не нужны — их и HUD пропускает. С {@code original} — схема, какой она в файле:
+     * исходная палитра и исходные номера клеток, отключённых на слоях.
      */
-    private static void countRegion(LitematicaBlockStateContainer container, Object2LongOpenHashMap<BlockState> into,
-                                    long maxLocalY)
+    private static void countRegion(LitematicaBlockStateContainer container, BlockReplacements.@Nullable Original original,
+                                    Object2LongOpenHashMap<BlockState> into, long maxLocalY)
     {
         Vec3i size = container.getSize();
         long volume = (long) size.getX() * size.getY() * size.getZ();
@@ -406,6 +439,30 @@ public final class SchematicMaterials
             ++perId[id];
         }
 
+        if (original != null)
+        {
+            // Отключение на слое поставило клетке воздух: счёт — по её исходному номеру
+            for (var entry : original.cells().long2IntEntrySet())
+            {
+                long index = entry.getLongKey();
+                int was = entry.getIntValue();
+
+                if (index < 0L || index >= end || was < 0)
+                {
+                    continue;
+                }
+
+                --perId[cells.getAt(index)];
+
+                if (was >= perId.length)
+                {
+                    perId = Arrays.copyOf(perId, was + 1);
+                }
+
+                ++perId[was];
+            }
+        }
+
         for (int id = 0; id < perId.length; ++id)
         {
             if (perId[id] == 0L)
@@ -414,7 +471,7 @@ public final class SchematicMaterials
             }
 
             // Номер без записи в палитре Litematica читает как воздух
-            BlockState state = palette.getBlockState(id);
+            BlockState state = original != null ? original.state(palette, id) : palette.getBlockState(id);
 
             if (state == null || state.isAir() || state.getBlock() == Blocks.STRUCTURE_VOID)
             {
@@ -534,8 +591,8 @@ public final class SchematicMaterials
             BlockReplacements.ensure(this.schematic);
 
             this.limitY = this.whole ? Long.MAX_VALUE : MaterialCutoff.limitY();
-            // С границей счёт другой — кэш по схеме его не отдаёт и не принимает
-            this.tally = this.limitY == Long.MAX_VALUE ? TALLIES.get(this.schematic) : null;
+            // С границей счёт другой — кэш по схеме его не отдаёт и не принимает; основа Party (схема как в файле) — тоже
+            this.tally = this.limitY == Long.MAX_VALUE && ! this.whole ? TALLIES.get(this.schematic) : null;
 
             if (this.tally != null)
             {
@@ -550,8 +607,11 @@ public final class SchematicMaterials
 
                 if (container != null)
                 {
+                    BlockReplacements.Original original = this.whole ? BlockReplacements.original(this.schematic, name) : null;
+                    List<LitematicaSchematic.EntityInfo> entities = original != null && original.entities() != null
+                            ? original.entities() : this.schematic.getEntityListForRegion(name);
                     this.regions.add(new Region(name, container, this.schematic.getBlockEntityMapForRegion(name),
-                            this.schematic.getEntityListForRegion(name), offsetY(name)));
+                            entities, originY(name), BlockReplacements.regionMinY(this.schematic, name), original));
                 }
             }
 
@@ -567,7 +627,7 @@ public final class SchematicMaterials
 
                 for (Region region : this.regions)
                 {
-                    countRegion(region.container(), counted, localLimit(region));
+                    countRegion(region.container(), region.original(), counted, localLimit(region));
                 }
 
                 this.states = counted;
@@ -591,7 +651,7 @@ public final class SchematicMaterials
                 this.tally = this.finish(mc.level);
 
                 // Палитру переписала замена, пока фон считал клетки: счёт смешанный — в кеш его не класть
-                if (this.limitY == Long.MAX_VALUE && BlockReplacements.generation(this.schematic) == this.generation)
+                if (this.limitY == Long.MAX_VALUE && ! this.whole && BlockReplacements.generation(this.schematic) == this.generation)
                 {
                     TALLIES.put(this.schematic, this.tally);
                 }
@@ -600,8 +660,8 @@ public final class SchematicMaterials
             return SchematicMaterials.rows(this.tally, mc.player, this.whole);
         }
 
-        /** Смещение региона по Y в схеме: Y клетки в схеме = смещение + локальный Y. */
-        private int offsetY(String name)
+        /** Y позиции региона в схеме: Y сущности в схеме = он + её локальный Y. */
+        private int originY(String name)
         {
             BlockPos at = this.schematic.getSubRegionPosition(name);
 
@@ -610,7 +670,7 @@ public final class SchematicMaterials
 
         private long localLimit(Region region)
         {
-            return this.limitY == Long.MAX_VALUE ? Long.MAX_VALUE : this.limitY - region.offsetY();
+            return this.limitY == Long.MAX_VALUE ? Long.MAX_VALUE : this.limitY - region.minY();
         }
 
         /**
@@ -619,7 +679,7 @@ public final class SchematicMaterials
          */
         private boolean withinLimit(Region region, SchematicEntities.Spec spec)
         {
-            return this.limitY == Long.MAX_VALUE || Math.floor(region.offsetY() + spec.posVec().y) <= this.limitY;
+            return this.limitY == Long.MAX_VALUE || Math.floor(region.originY() + spec.posVec().y) <= this.limitY;
         }
 
         private Tally finish(Level level)
@@ -695,14 +755,14 @@ public final class SchematicMaterials
             {
                 BlockPos pos = cell.getKey();
 
-                if (pos == null || cell.getValue() == null || region.offsetY() + pos.getY() > this.limitY
+                if (pos == null || cell.getValue() == null || region.minY() + pos.getY() > this.limitY
                         || pos.getX() < 0 || pos.getY() < 0 || pos.getZ() < 0
                         || pos.getX() >= size.getX() || pos.getY() >= size.getY() || pos.getZ() >= size.getZ())
                 {
                     continue;
                 }
 
-                BlockState state = region.container().get(pos.getX(), pos.getY(), pos.getZ());
+                BlockState state = region.state(pos.getX(), pos.getY(), pos.getZ());
 
                 if (! ItemData.matters(state))
                 {

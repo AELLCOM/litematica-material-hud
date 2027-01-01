@@ -39,6 +39,15 @@ public final class EntityReach
 
     private EntityReach() {}
 
+    /** Вышли из мира: забыть замеры и отпустить сам мир — иначе он со всеми чанками остаётся в памяти. */
+    public static void clear()
+    {
+        NOW.clear();
+        BEFORE.clear();
+        level = null;
+        sampledAt = Long.MIN_VALUE;
+    }
+
     /** Сущность такого типа в этой точке, будь она в мире, была бы сейчас у клиента. */
     public static boolean known(Minecraft mc, EntityType<?> type, Vec3 pos)
     {

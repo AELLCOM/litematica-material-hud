@@ -44,8 +44,74 @@ public class StorageSearch
         return COLORS[Math.floorMod(index, COLORS.length)];
     }
 
+    /**
+     * Что ищем: ключ поиска ({@link #searchKey}) → цвет. Ключ — не просто вид предмета: у флага с узором, вазы с
+     * черепками, головы игрока и света своего уровня он включает данные. Раньше искали по одному виду, и строке
+     * «чёрный флаг с узором» подсвечивались сундуки с простыми чёрными флагами и с чужими узорами (05.12.2026).
+     */
     private final LinkedHashMap<String, Integer> selected = new LinkedHashMap<>();
+    /** По ключу поиска — как сверять его с записью хранилища. */
+    private final HashMap<String, Want> wants = new HashMap<>();
+    /** Вид предмета → ключи поиска этого вида (обычный флаг и каждый его узор — разные ключи одного вида). */
+    private final HashMap<String, List<String>> byId = new HashMap<>();
     private final HashMap<Integer, String> labels = new HashMap<>();
+
+    /** Искомое для сверки с записью хранилища: вид, ключ данных (нет данных — {@code null}), бывают ли у вида данные. */
+    private record Want(String id, @org.jetbrains.annotations.Nullable String dataId, boolean carry)
+    {
+        static Want of(ItemStack stack)
+        {
+            return new Want(StorageIndex.itemId(stack), com.aell.layerlist.core.DataItems.dataId(stack),
+                    com.aell.layerlist.core.DataItems.canCarry(stack));
+        }
+    }
+
+    /**
+     * Ключ поиска предмета: с данными — ключ данных ({@code DataItems.dataId}, вид в нём уже есть), без них — вид.
+     * У обычного флага и у флага с узором ключи разные, у двух флагов с одним узором — один.
+     */
+    public static String searchKey(ItemStack stack)
+    {
+        String dataId = com.aell.layerlist.core.DataItems.dataId(stack);
+
+        return dataId != null ? dataId : StorageIndex.itemId(stack);
+    }
+
+    /** Заменить набор искомого целиком; {@code stacks} — образцы предметов по ключу поиска. */
+    private void select(LinkedHashMap<String, Integer> next, Map<String, ItemStack> stacks)
+    {
+        HashMap<String, Want> nextWants = new HashMap<>();
+
+        for (String key : next.keySet())
+        {
+            ItemStack stack = stacks.get(key);
+            Want want = stack != null ? Want.of(stack) : this.wants.get(key);
+
+            if (want != null)
+            {
+                nextWants.put(key, want);
+            }
+        }
+
+        this.selected.clear();
+        this.selected.putAll(next);
+        this.wants.clear();
+        this.wants.putAll(nextWants);
+        this.byId.clear();
+
+        for (Map.Entry<String, Want> want : this.wants.entrySet())
+        {
+            this.byId.computeIfAbsent(want.getValue().id(), ignored -> new ArrayList<>()).add(want.getKey());
+        }
+    }
+
+    /** Лежит ли в записи хранилища искомое с этим ключом — с теми же данными, а не просто того же вида. */
+    private boolean holds(StorageIndex.Rec rec, String key)
+    {
+        Want want = this.wants.get(key);
+
+        return want != null && StorageIndex.stored(rec, want.id(), want.dataId(), want.carry()) > 0L;
+    }
 
     private final HashMap<BlockPos, List<Integer>> matches = new HashMap<>();
     private boolean active;
@@ -77,13 +143,15 @@ public class StorageSearch
     {
         this.active = false;
         this.selected.clear();
+        this.wants.clear();
+        this.byId.clear();
         this.labels.clear();
         this.matches.clear();
     }
 
     public Integer colorFor(ItemStack stack)
     {
-        return this.selected.get(StorageIndex.itemId(stack));
+        return this.selected.isEmpty() ? null : this.selected.get(searchKey(stack));
     }
 
     public record Marked(String name, int color) {}
@@ -129,15 +197,18 @@ public class StorageSearch
     {
         LinkedHashMap<String, Integer> next = new LinkedHashMap<>();
         HashMap<Integer, String> nextLabels = new HashMap<>();
+        HashMap<String, ItemStack> samples = new HashMap<>();
 
         for (ItemStack stack : stacks)
         {
-            String itemId = StorageIndex.itemId(stack);
+            String itemId = searchKey(stack);
 
             if (next.containsKey(itemId))
             {
                 continue;
             }
+
+            samples.put(itemId, stack);
 
             int color = colorFor(stack, next.values());
 
@@ -152,8 +223,7 @@ public class StorageSearch
         }
 
         this.active = true;
-        this.selected.clear();
-        this.selected.putAll(next);
+        this.select(next, samples);
         this.labels.clear();
         this.labels.putAll(nextLabels);
         this.refreshNow();
@@ -206,7 +276,7 @@ public class StorageSearch
                 continue;
             }
 
-            result.putIfAbsent(StorageIndex.itemId(entry.getStack()), entry);
+            result.putIfAbsent(searchKey(entry.getStack()), entry);
         }
 
         return result;
@@ -231,11 +301,13 @@ public class StorageSearch
     {
         LinkedHashMap<String, Integer> nextSelected = new LinkedHashMap<>();
         HashMap<Integer, String> nextLabels = new HashMap<>();
+        HashMap<String, ItemStack> samples = new HashMap<>();
 
         for (Map.Entry<String, MaterialListEntry> pageEntry : searchableItemIds(pageEntries).entrySet())
         {
             String itemId = pageEntry.getKey();
             ItemStack stack = pageEntry.getValue().getStack();
+            samples.put(itemId, stack);
 
             Integer color = this.selected.get(itemId);
 
@@ -254,8 +326,7 @@ public class StorageSearch
 
         boolean changed = ! nextSelected.equals(this.selected);
 
-        this.selected.clear();
-        this.selected.putAll(nextSelected);
+        this.select(nextSelected, samples);
         this.labels.clear();
         this.labels.putAll(nextLabels);
 
@@ -284,7 +355,7 @@ public class StorageSearch
 
         for (MaterialListEntry entry : LayerCountManager.getInstance().getAllEntries())
         {
-            stacks.putIfAbsent(StorageIndex.itemId(entry.getStack()), entry.getStack());
+            stacks.putIfAbsent(searchKey(entry.getStack()), entry.getStack());
         }
 
         LinkedHashMap<String, Integer> nextSelected = new LinkedHashMap<>();
@@ -301,8 +372,8 @@ public class StorageSearch
             nextLabels.put(color, this.labels.getOrDefault(item.getValue(), ""));
         }
 
-        this.selected.clear();
-        this.selected.putAll(nextSelected);
+        // Ключи те же, меняются только цвета — как сверять с записями, уже известно
+        this.select(nextSelected, Map.of());
         this.labels.clear();
         this.labels.putAll(nextLabels);
 
@@ -384,13 +455,22 @@ public class StorageSearch
                 continue;
             }
 
-            for (Map.Entry<String, Integer> item : rec.counts.entrySet())
+            for (String id : rec.counts.keySet())
             {
-                Integer color = this.selected.get(item.getKey());
+                List<String> keys = this.byId.get(id);
 
-                if (color != null)
+                if (keys == null)
                 {
-                    addMatch(this.matches, canonical, color);
+                    continue;
+                }
+
+                // Вид совпал — сверяем и данные: сундук с простыми чёрными флагами узорному чёрному не годится
+                for (String key : keys)
+                {
+                    if (this.holds(rec, key))
+                    {
+                        addMatch(this.matches, canonical, this.selected.get(key));
+                    }
                 }
             }
         }
@@ -409,8 +489,7 @@ public class StorageSearch
                     continue;
                 }
 
-                String frameItemId = StorageIndex.itemId(frame.getItem());
-                Integer color = this.selected.get(frameItemId);
+                Integer color = this.selected.get(searchKey(frame.getItem()));
 
                 if (color == null)
                 {
@@ -429,7 +508,7 @@ public class StorageSearch
                         continue;
                     }
 
-                    if (rec == null || rec.counts.containsKey(frameItemId))
+                    if (rec == null || StorageIndex.stored(rec, frame.getItem()) > 0L)
                     {
                         addMatch(this.matches, canonical, color);
                     }
@@ -461,13 +540,11 @@ public class StorageSearch
 
         List<Integer> colors = new ArrayList<>();
 
-        for (Map.Entry<String, Integer> item : ender.counts.entrySet())
+        for (Map.Entry<String, Integer> item : this.selected.entrySet())
         {
-            Integer color = this.selected.get(item.getKey());
-
-            if (color != null && item.getValue() != null && item.getValue() > 0 && ! colors.contains(color))
+            if (this.holds(ender, item.getKey()) && ! colors.contains(item.getValue()))
             {
-                colors.add(color);
+                colors.add(item.getValue());
             }
         }
 

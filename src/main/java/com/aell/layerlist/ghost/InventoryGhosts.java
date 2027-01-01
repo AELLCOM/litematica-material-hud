@@ -80,6 +80,9 @@ public final class InventoryGhosts
     /** Растёт при каждой смене набора предметов или режима — по нему проверка Ctrl+B пересобирает рамки. */
     private static volatile int version;
     private static volatile boolean wasActive;
+    /** «Лёд вместо воды» работает: читают и потоки сборки. */
+    private static volatile boolean iceWater;
+    private static final com.aell.layerlist.shaded.ui.SharedOptions SHARED = com.aell.layerlist.shaded.ui.SharedOptions.of("com.aell.easyplacefixplus.compat.EasyPlaceBridge");
     /** Креатив (бесконечные материалы): «с собой» есть всё — режим молчит, схема видна целиком. Пишет клиентский тик. */
     private static volatile boolean infinite;
 
@@ -228,7 +231,25 @@ public final class InventoryGhosts
     {
         // Блок без предмета (вода, огонь, технические) инвентарём не закрыть — его не прячем,
         // иначе часть схемы пропадала бы без всякой возможности её вернуть
-        return required != Items.AIR && ! inventory.contains(required);
+        return required != Items.AIR && ! inventory.contains(required)
+                && ! (required == Items.WATER_BUCKET && iceWater && inventory.contains(Items.ICE));
+    }
+
+    /**
+     * «Лёд вместо воды» включён — у нас или в отдельном Easy Place Fix+: ставит тогда он, а голограммы прячем мы.
+     * Прежние его сборки такой опции не знают, и вода там по-прежнему только из ведра.
+     */
+    private static boolean iceInsteadOfWater()
+    {
+        if (com.aell.layerlist.easyplace.EasyPlaceModule.standalonePresent()
+                && SHARED.option(LayerListConfigs.EP_ICE_WATER.getName()) == null)
+        {
+            return false;
+        }
+
+        return SHARED.bool(LayerListConfigs.EP_ICE_WATER).getBooleanValue()
+                && SHARED.bool(LayerListConfigs.EP_FIX_WATERLOGGED).getBooleanValue()
+                && SHARED.bool(LayerListConfigs.EP_ENABLED).getBooleanValue();
     }
 
     public static void onClientTick(Minecraft mc)
@@ -246,10 +267,13 @@ public final class InventoryGhosts
         }
 
         boolean active = active();
+        // «Лёд вместо воды»: лёд с собой закрывает воду не хуже ведра
+        boolean ice = active && iceInsteadOfWater();
 
-        if (active != wasActive)
+        if (active != wasActive || ice != iceWater)
         {
             wasActive = active;
+            iceWater = ice;
             LAST_HELD.clear();
             held = active ? withDelay(scan(mc)) : Set.of();
             ++version;
@@ -330,13 +354,9 @@ public final class InventoryGhosts
             BlockState state = pending.next();
             pending.remove();
 
-            if (REQUIRED.containsKey(state))
-            {
-                continue;
-            }
-
-            Item required = requiredItem(state);
-            REQUIRED.put(state, required);
+            // Предмет мог уже выяснить available() (проверка Ctrl+B, прицел), а чанк успел нарисовать состояние,
+            // пока таблица была пуста, — такое тоже надо пересобрать
+            Item required = REQUIRED.computeIfAbsent(state, InventoryGhosts::requiredItem);
 
             if (hidden(required, inventory))
             {
@@ -543,9 +563,6 @@ public final class InventoryGhosts
         return Set.copyOf(items);
     }
 
-    /** Внутренние грани включил режим (их не было) — при выключении режима вернуть как было. */
-    private static boolean innerSidesByMode;
-
     /**
      * Режим включили — включить и внутренние грани Ghost Alpha (Litematica): соседи видимой голограммы
      * скрыты, и её грани к ним должны быть видны. Выключили — вернуть грани, если их включал режим.
@@ -561,12 +578,12 @@ public final class InventoryGhosts
                 if (! innerSides.getBooleanValue())
                 {
                     innerSides.setBooleanValue(true);
-                    innerSidesByMode = true;
+                    LayerListConfigs.GHOST_INNER_SIDES_BY_MODE = true;
                 }
             }
-            else if (innerSidesByMode)
+            else if (LayerListConfigs.GHOST_INNER_SIDES_BY_MODE)
             {
-                innerSidesByMode = false;
+                LayerListConfigs.GHOST_INNER_SIDES_BY_MODE = false;
 
                 if (innerSides.getBooleanValue())
                 {
