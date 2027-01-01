@@ -5,9 +5,7 @@ import net.fabricmc.api.Environment;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.network.protocol.game.ServerboundPunchPacket;
 import net.minecraft.world.InteractionHand;
-import net.minecraft.world.item.component.SwingAnimation;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -104,7 +102,6 @@ public final class OwnDig
     /** Взмах — как у ванили при копании: свой видит анимацию, сервер получает пакет удара. */
     private static void punch(Minecraft mc)
     {
-        mc.player.swing(InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT, false);
-        mc.player.connection.send(ServerboundPunchPacket.INSTANCE);
+        mc.player.swing(InteractionHand.MAIN_HAND);
     }
 }

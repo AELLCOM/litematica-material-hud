@@ -108,7 +108,7 @@ public final class ItemIcons
 
         PictureInPictureRendererRegistry.register(context ->
         {
-            IconRenderer created = new IconRenderer();
+            IconRenderer created = new IconRenderer(context.bufferSource());
             renderer = created;
 
             return created;
@@ -307,7 +307,7 @@ public final class ItemIcons
             return;
         }
 
-        GuiRenderState frame = Minecraft.getInstance().gameRenderer.gameRenderState().guiRenderState;
+        GuiRenderState frame = Minecraft.getInstance().gameRenderer.getGameRenderState().guiRenderState;
         boolean[] present = {false};
         frame.forEachPictureInPicture(state -> present[0] |= state == IconRenderer.Pass.INSTANCE);
 

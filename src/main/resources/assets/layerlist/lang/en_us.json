@@ -1323,7 +1323,7 @@
   "layerlist.config.ghostShowMobs.name": "Mobs in holograms",
   "layerlist.config.ghostShowMobs.tooltip": "Show the mobs saved in the schematic in its hologram: chickens, villagers, horses and others. Off — no mobs in the hologram; armor stands, item frames and paintings are always shown",
   "layerlist.config.ghostEntityOverlay.name": "Highlight entities",
-  "layerlist.config.ghostEntityOverlay.tooltip": "Cushions, armor stands, item frames, paintings and other schematic entities that are not in the world yet are highlighted just like missing blocks, in the same Litematica \"missing block\" color. Works while the schematic overlay and schematic entities are enabled in Litematica. In \"Only blocks from inventory\" mode, only those you carry the item for",
+  "layerlist.config.ghostEntityOverlay.tooltip": "Armor stands, item frames, paintings and other schematic entities that are not in the world yet are highlighted just like missing blocks, in the same Litematica \"missing block\" color. Works while the schematic overlay and schematic entities are enabled in Litematica. In \"Only blocks from inventory\" mode, only those you carry the item for",
   "layerlist.section.ghost_portals": "Portals",
   "layerlist.config.ghostHidePortals.name": "Hide portals",
   "layerlist.config.ghostHidePortals.tooltip": "Do not draw holograms of End portal frames and of the portals themselves: Nether Portal, End Portal, End Gateway. The Ctrl+B check skips them too; they stay in the material list",

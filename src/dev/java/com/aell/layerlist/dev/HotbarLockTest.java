@@ -247,7 +247,7 @@ public final class HotbarLockTest implements CovJob
             case 5 ->
             {
                 var screen = com.aell.layerlist.config.GuiConfigs.create(null, null);
-                mc.gui.setScreen(screen);
+                mc.setScreen(screen);
                 SupportTest.moveMouse(mc, 4.0D, mc.getWindow().getGuiScaledHeight() - 4.0D);
                 search(screen, com.aell.layerlist.shaded.ui.Strings.plain("layerlist.config.hotbarLocks.name"));
                 wait = 2500L;
@@ -296,7 +296,7 @@ public final class HotbarLockTest implements CovJob
             {
                 this.check("повторный щелчок открыл девятую", ! HotbarLocks.locked(8) && HotbarLocks.locked(0),
                         "опция " + LayerListConfigs.LOCKED_HOTBAR_SLOTS.getIntegerValue());
-                mc.gui.setScreen(null);
+                mc.setScreen(null);
 
                 // ===== 3. Easy Place: ячейка открыта — меч вытесняется (жалоба) =====
                 setLocks(0);
@@ -619,7 +619,7 @@ public final class HotbarLockTest implements CovJob
     private static void shot(Minecraft mc, String name)
     {
         CovOut.log("[hotbarlock] снимок " + name);
-        Screenshot.grab(mc, false);
+        Screenshot.grab(mc.gameDirectory, mc.getMainRenderTarget(), message -> {});
     }
 
     private void check(String what, boolean ok, String detail)

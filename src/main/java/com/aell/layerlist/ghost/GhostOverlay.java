@@ -7,11 +7,11 @@ import com.aell.layerlist.mixin.ghost.IMixinChunkRenderGpuUploader;
 import com.aell.layerlist.mixin.ghost.IMixinChunkRendererSchematicVbo;
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.renderpearl.api.buffers.GpuBuffer;
-import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
-import com.mojang.renderpearl.api.commands.RenderPass;
-import com.mojang.renderpearl.api.pipeline.IndexType;
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import com.mojang.blaze3d.buffers.GpuBuffer;
+import com.mojang.blaze3d.buffers.GpuBufferSlice;
+import com.mojang.blaze3d.systems.RenderPass;
+import com.mojang.blaze3d.vertex.VertexFormat;
+import com.mojang.blaze3d.pipeline.RenderPipeline;
 import fi.dy.masa.litematica.config.Configs;
 import fi.dy.masa.litematica.config.Hotkeys;
 import fi.dy.masa.litematica.render.schematic.ChunkRenderDataSchematic;
@@ -23,11 +23,11 @@ import fi.dy.masa.litematica.render.schematic.OverlayRenderType;
 import fi.dy.masa.malilib.render.RenderUtils;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
 import java.util.OptionalDouble;
+import java.util.OptionalInt;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
-import net.minecraft.client.renderer.DynamicGpuData;
+import net.minecraft.client.renderer.DynamicUniforms;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.phys.Vec3;
@@ -43,15 +43,15 @@ import org.joml.Vector4f;
 @Environment(EnvType.CLIENT)
 public final class GhostOverlay
 {
-    private record Piece(GpuBuffer vertices, @org.jetbrains.annotations.Nullable GpuBuffer indices, IndexType type, int count) {}
+    private record Piece(GpuBuffer vertices, @org.jetbrains.annotations.Nullable GpuBuffer indices, VertexFormat.IndexType type, int count) {}
 
     private GhostOverlay() {}
 
     public static void draw(OverlayRenderType type, List<ChunkRendererSchematicVbo> columns, ChunkRenderGpuDispatcher gpu, Vec3 camera)
     {
         List<Piece> pieces = new ArrayList<>();
-        List<DynamicGpuData.Transform> places = new ArrayList<>();
-        Matrix4f view = new Matrix4f(RenderSystem.getModelViewMatrixCopy());
+        List<DynamicUniforms.Transform> places = new ArrayList<>();
+        Matrix4f view = new Matrix4f(RenderSystem.getModelViewMatrix());
         int longest = 0;
 
         // Дальние колонки первыми, как у Litematica: подсветка полупрозрачная
@@ -84,7 +84,7 @@ public final class GhostOverlay
             }
 
             pieces.add(new Piece(mesh.layerlist$vertices(), mesh.layerlist$indices(), mesh.layerlist$type(), mesh.layerlist$count()));
-            places.add(new DynamicGpuData.Transform(new Matrix4f(view).translate((float) (origin.getX() - camera.x),
+            places.add(new DynamicUniforms.Transform(new Matrix4f(view).translate((float) (origin.getX() - camera.x),
                     (float) (origin.getY() - camera.y), (float) (origin.getZ() - camera.z)), new Vector4f(1.0F), new Vector3f(), new Matrix4f()));
             longest = mesh.layerlist$indices() == null ? Math.max(longest, mesh.layerlist$count()) : longest;
         }
@@ -96,26 +96,26 @@ public final class GhostOverlay
 
         boolean through = Configs.Visuals.SCHEMATIC_OVERLAY_RENDER_THROUGH.getBooleanValue()
                 || Hotkeys.RENDER_OVERLAY_THROUGH_BLOCKS.getKeybind().isKeybindHeld();
-        RenderPipeline pipeline = through ? type.renderThrough() : type.pipeline();
+        RenderPipeline pipeline = through ? type.getRenderThrough() : type.getPipeline();
         // Общий буфер индексов берём до прохода и сразу под самую длинную колонку: внутри прохода расти он не может
-        RenderSystem.AutoStorageIndexBuffer order = RenderSystem.getSequentialBuffer(type.topology());
+        RenderSystem.AutoStorageIndexBuffer order = RenderSystem.getSequentialBuffer(type.getDrawMode());
         GpuBuffer shared = longest == 0 ? null : order.getBuffer(longest);
-        GpuBufferSlice[] transforms = RenderSystem.getDynamicUniforms().writeTransforms(places.toArray(new DynamicGpuData.Transform[0]));
-        RenderTarget target = RenderUtils.mainTarget();
+        GpuBufferSlice[] transforms = RenderSystem.getDynamicUniforms().writeTransforms(places.toArray(new DynamicUniforms.Transform[0]));
+        RenderTarget target = RenderUtils.fb();
 
         try (RenderPass pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(() -> "Material HUD: schematic overlay",
-                target.getColorTextureView(), Optional.empty(), target.hasDepth() ? target.getDepthTextureView() : null, OptionalDouble.empty()))
+                target.getColorTextureView(), OptionalInt.empty(), target.useDepth ? target.getDepthTextureView() : null, OptionalDouble.empty()))
         {
-            pass.setPipeline(RenderSystem.getCompiledPipeline(pipeline));
+            pass.setPipeline(pipeline);
             RenderSystem.bindDefaultUniforms(pass);
 
             for (int i = 0; i < pieces.size(); ++i)
             {
                 Piece piece = pieces.get(i);
                 pass.setUniform("DynamicTransforms", transforms[i]);
-                pass.setVertexBuffer(0, piece.vertices().slice());
+                pass.setVertexBuffer(0, piece.vertices());
                 pass.setIndexBuffer(piece.indices() == null ? shared : piece.indices(), piece.indices() == null ? order.type() : piece.type());
-                pass.drawIndexed(piece.count(), 1, 0, 0, 0);
+                pass.drawIndexed(0, 0, piece.count(), 1);
             }
         }
     }

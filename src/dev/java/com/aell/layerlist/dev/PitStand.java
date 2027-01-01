@@ -612,7 +612,7 @@ abstract class PitStand implements CovJob
 
         if (this.index == 0)
         {
-            Screenshot.grab(mc, false);
+            Screenshot.grab(mc.gameDirectory, mc.getMainRenderTarget(), message -> {});
         }
     }
 

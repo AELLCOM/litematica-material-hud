@@ -194,25 +194,6 @@ public final class EntityOverlay
             }
 
             out.add(ghost.getBoundingBox());
-
-            if (wanted.kind() != SchematicEntities.Kind.CUSHION)
-            {
-                continue;
-            }
-
-            // Блок под подушкой, которого ещё нет: мелкий (кнопка, плита, ковёр) целиком скрыт её голограммой
-            for (BlockPos pos : SchematicEntities.cushionSupports(world, ghost.getBoundingBox()))
-            {
-                BlockState need = world.getBlockState(pos);
-                BlockState have = mc.level.getBlockState(pos);
-
-                if (have != need && have.canBeReplaced() && DataManager.getRenderLayerRange().isPositionWithinRange(pos)
-                        && com.aell.layerlist.compat.ZoneClip.shown(pos)
-                        && ! (HiddenGhosts.any() && HiddenGhosts.hidden(need, have, pos, mc.level, world)))
-                {
-                    under.add(need.getShape(world, pos).bounds().move(pos));
-                }
-            }
         }
 
         return out;

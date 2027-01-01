@@ -15,24 +15,24 @@ repositories {
 }
 
 dependencies {
+    // Syncmatica — по желанию: классы с её типами грузятся, только если мод стоит (compat/SyncmaticaImpl)
+    compileOnly files("libs/syncmatica-fabric-26.1.2-0.3.20.jar")
+
+    // Chest Tracker (неофициальный порт) — по желанию: склад из его памяти сундуков (compat/ChestTrackerImpl грузится,
+    // только если мод стоит)
+    compileOnly files("libs/chesttracker-2.8.4+26.1.2.jar")
+
+    // Voxy — по желанию, для 3D-превью «Выделения»: только для компиляции, в jar не входит (лицензия Voxy — All Rights
+    // Reserved). Классы с типами Voxy грузятся, только если Voxy стоит отдельно (compat/VoxyPreviewImpl)
+    compileOnly files("libs/voxy-0.2.18-beta-26.1.2.jar")
+    compileOnly files("libs/sodium-fabric-0.9.4+mc26.1.2.jar")
+
     minecraft "com.mojang:minecraft:${project.minecraft_version}"
     implementation "net.fabricmc:fabric-loader:${project.loader_version}"
     implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
 
     compileOnly files("libs/malilib-fabric-${project.minecraft_version}-${project.malilib_version}.jar")
     compileOnly files("libs/litematica-fabric-${project.minecraft_version}-${project.litematica_version}.jar")
-
-    // Syncmatica — по желанию: классы с её типами грузятся, только если мод стоит (compat/SyncmaticaImpl)
-    compileOnly files("libs/syncmatica-fabric-26.3-0.3.20.jar")
-
-    // Chest Tracker (неофициальный порт) — по желанию: склад из его памяти сундуков (compat/ChestTrackerImpl грузится,
-    // только если мод стоит)
-    compileOnly files("libs/chesttracker-2.8.4+26.3.jar")
-
-    // Voxy — по желанию, для 3D-превью «Выделения»: только для компиляции, в jar не входит (лицензия Voxy — All Rights
-    // Reserved). Классы с типами Voxy грузятся, только если Voxy стоит отдельно (compat/voxy/VoxyViewImpl)
-    compileOnly files("libs/voxy-0.2.20-beta.jar")
-    compileOnly files("libs/sodium-fabric-0.9.3-alpha.1+mc26.3.jar")
 
     compileOnly "com.terraformersmc:modmenu:${project.modmenu_version}"
 }
@@ -47,6 +47,7 @@ processResources {
 
 tasks.withType(JavaCompile).configureEach {
     it.options.release = 25
+    it.options.compilerArgs += ['-Xmaxerrs', '5000']
 }
 
 java {
@@ -55,6 +56,8 @@ java {
 }
 
 def sharedUiRoot = file("${rootDir}/aell-ui/src/main/java")
+// Файлы aell-ui, которые под 26.1.2 и 26.2 отличаются от 26.3, лежат в aell-ui-26.2 и заменяют общие
+def sharedUiOverrides = file("${rootDir}/aell-ui-26.2/src/main/java")
 def shadedUiPackage = 'com.aell.layerlist.shaded.ui'
 def shadedUiPath = shadedUiPackage.replace('.', '/')
 
@@ -63,7 +66,10 @@ tasks.register('generateSharedUi', Copy) {
         throw new GradleException("aell-ui not found at ${sharedUiRoot}; it ships inside this repository")
     }
 
-    from(sharedUiRoot) { include 'com/aell/ui/**/*.java' }
+    def overridden = fileTree(sharedUiOverrides).matching { include 'com/aell/ui/**/*.java' }.files
+            .collect { sharedUiOverrides.toPath().relativize(it.toPath()).toString().replace('\\', '/') }
+    from(sharedUiRoot) { include 'com/aell/ui/**/*.java'; exclude overridden }
+    from(sharedUiOverrides) { include 'com/aell/ui/**/*.java' }
     into layout.buildDirectory.dir('generated/shared-ui')
     includeEmptyDirs = false
     eachFile { it.path = it.path.replace('com/aell/ui', shadedUiPath) }
@@ -79,6 +85,8 @@ tasks.named('compileJava') { dependsOn tasks.named('generateSharedUi') }
 // только из sourceSets.main. Включается переменной окружения LL_COVERAGE.
 sourceSets {
     dev {
+        // 26.1.2 и 26.2: тесты на SDL (ввод текста, горячие клавиши, щелчки событиями SDL) и подушки — только в 26.3
+        java { exclude '**/CushionTest.java', '**/DumpTyping.java', '**/TransferClickTest.java' }
         compileClasspath += sourceSets.main.compileClasspath + sourceSets.main.output
         runtimeClasspath = files()
     }

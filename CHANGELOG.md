@@ -35,155 +35,37 @@ Minecraft 26.4.1, 26.4, 26.3, 26.2, 26.1.2, 26.1.1, 26.1, 1.21.11
 
 #### 📦 You need
 
-Minecraft 26.3 · Fabric Loader · Fabric API · malilib · Litematica · Java 25 · Syncmatica — optional · Voxy — optional · Chest Tracker — optional
+Minecraft 26.1 / 26.1.1 / 26.1.2 · Fabric Loader · Fabric API · malilib · Litematica · Java 25 · Syncmatica — optional · Voxy — optional · Chest Tracker — optional
 
 ## 1.0.52 — 2026-12-25
 
 Minecraft 26.4.1, 26.4, 26.3, 26.2, 26.1.2, 26.1.1, 26.1, 1.21.11
 
-The whole mod went through a full code review.
+**The Schematics window is now on 26.1–26.1.2, together with everything else from 1.0.52.** The last build for these versions was 0.0.18, so this is a big jump.
 
-#### New
-- **"Ice instead of water"** ("Easy Place" tab, "State by interaction" section, under "Waterlog", the row has a dashed frame; off by default). Where the schematic wants water or a waterlogged block, the mod places regular ice from your inventory, breaks it so that it turns into water, and then puts the block into that water. No buckets needed. It works in survival; plain water, bubble columns and kelp are filled too, but only once the walls and the floor around them are built, so the water does not spread. The ice is broken with a hotbar tool without Silk Touch (Silk Touch would just drop the ice). There must be a block or water under the cell: otherwise ice leaves no water, and the mod waits or, if you carry a water bucket, does it the old way. The option does nothing in the Nether and in creative mode.
-- **"Build holograms in the background" for big schematics** ("Ghost Alpha" tab, "Big schematics" section; off by default for now). Litematica builds ghost blocks on the same thread that draws the frame: load a big schematic, change the layer or place a block, and the game freezes until every cell has been walked through. With the option on, building runs on free CPU cores and the frame does not wait. The picture is the same: nothing is cut, and the old ghost blocks stay visible until the new ones are ready.
-- **"Faster frames with big schematics"** (same place; on by default). Every frame Litematica also draws the schematic columns that are not on screen, with their chests and signs, and draws the overlay in a separate pass for each column. The mod skips the extra work and draws the overlay in one pass. The picture is the same.
-- **What the two hologram options give.** One PC (1920×1080, Minecraft 26.3), a big schematic, no shaders: 47–94 FPS with 1.0.51, 236–384 FPS with both options on. The longest freeze while the whole hologram is rebuilt: 1.1–1.4 s before, 10 ms now. With Complementary shaders the FPS gain is small (30–47 → 36–49), but the freezes are gone there too.
+#### New since 0.0.18
+
+- **Schematics window.** Open it with the "Schematic library" button in the mod settings (Ctrl+Y), or set your own key: "Hotkeys" → "Open the Schematics menu" (not set by default).
+  - **Library** — your schematics folder with search and a 3D preview you can rotate and cut, thumbnails, file info and placing in one click.
+  - **Placements** — everything placed in the world, groups, and an editor to move, rotate and mirror a schematic with the mouse, or with "Look at the world" while you walk around.
+  - **Selection** — an area editor in place of the Litematica one, with a 3D view and saving to a schematic, including "Save from the hologram world".
+  - **Materials** — the full material table, block replacement, export to Excel, CSV, Google Sheets, Discord text and pictures.
+  - **Trash** — deleted schematics are kept for 30 days.
+- **Party** — split the materials and blocks of one schematic between several players. Every member needs the mod.
+- **Your stash** — count only the chests you choose, near you or anywhere, ender chest included if you want.
+- **Item transfer** — the panel beside an open container has a button that takes the needed items.
+- **Easy Place** — the same as in 1.0.52 for 26.2: "Ice instead of water", "No air placement", finishing blocks (light, open, strip, waterlog), options for servers with an anticheat and many fixes.
+- **Ghost Alpha** — "Faster frames with big schematics" (on) and "Build holograms in the background" (off by default).
 
 #### Fixed
 
-- fix — thousands of chests, signs and banners in a schematic no longer slow down every frame: recent Litematica builds copied the whole list again for each block added to it.
-- fix — a wall of hundreds of item frames or armor stands in a schematic is no longer searched through in full for every chunk in every frame.
+- fix — everything fixed between 0.0.18 and 1.0.52 for 26.2 is fixed here too. The full lists are in the 26.2 versions.
 
-**Easy Place** (same as in Easy Place Fix+)
-
-- fix — with Easy Place mode on, a plain right click far from the schematic did not place blocks, open doors or let you eat a carrot: the mod took such clicks for its own and cancelled them. It leaves them alone now.
-- fix — for a second after building, clicking a door, lever or repeater with a block in hand placed the block instead of using them.
-- fix — tripwire hooks, vines hanging below a wall, big dripleaf on a stem and attached pumpkin and melon stems were never placed.
-- fix — kelp, vines and glow berries several blocks long: looking at the top of the kelp from above or at the tip of a vine from below, Easy Place placed nothing. Now it starts from the end that has something to hold on to.
-- fix — stairs, a furnace, a chest or a repeater placed right after a piston, observer or dispenser came out turned the way that piston was, and the other way round. Same with "Aim one tick ahead".
-- fix — with the Easy Place protocol set to "None", a top slab above a floor was placed as a bottom one, and a bottom slab under a ceiling as a top one.
-- fix — with "No air placement" scaffolding could not go above the first block or sideways as a bridge.
-- fix — with "Never turn the player" vines, glow lichen and sculk veins went on the wrong face, and a fence gate opened backwards. The mod skips those now.
-- fix — "Give up on cells the server refuses" did not work for plain blocks (stone, planks, concrete) and for finishing: the mod said "skipping" and kept clicking.
-- fix — finishing (light, open, strip, waterlog) never worked under water.
-- fix — with a shield in the other hand logs were not stripped, copper not scraped, soil not tilled and paths not made.
-- fix — creative mode: an item the mod took from the backpack was only seen by you, while the server placed whatever had been in that slot. And the other way round: a tool "from nothing" and shelf items overwrote things in your hotbar. The mod now uses an empty slot or moves the item to the backpack first.
-- fix — Easy Place could put your filled shulker box into the build instead of an empty one.
-- fix — "Replace soil" together with "Dirt instead of grass" kept digging up and placing the same dirt; and with no soil block to place it left a hole.
-- fix — "Pick the tool for digging" ignored Efficiency and swapped an enchanted pickaxe for a plain one; right after placing it could leave you with an empty slot; the server took the first hit for a hit with the old tool, and leaves came back.
-- fix — when lighting a fire from the schematic the mod could use flint and steel on TNT.
-- fix — any map, potion or enchanted book went into an item frame, not the one from the schematic. With a high ping the item in the frame kept rotating.
-- fix — draining a block under water scooped the water next to it and used up all buckets; waterlogging a double slab or a block in the Nether wasted them.
-- fix — the empty side of a sign standing where the schematic has a sign could not be written by hand.
-- fix — an armor stand that hangs in the air in the schematic made the mod drop stands on the floor one after another. It now says that an item cannot place such a stand.
-- fix — when one item was missing for a powered shelf, the mod still took your hotbar apart.
-- fix — "Block placing off the schematic" let through snow placed by hand from the side.
-- fix — a cushion on a button, pressure plate or carpet: if the block under it is not there yet, the mod places that block first.
-- fix — "Hide blocks without support" did not hide mushrooms and crops without farmland and hanging signs without a wall; "Support from the next layer" offered sand that fell at once.
-- fix — with "Treat the server as vanilla" clicks on petals, leaf litter and vines still went out with a point outside the block, which is how anticheats recognise Easy Place.
-- fix — the mod kept a world in memory after you left it.
-- "Aim one tick ahead" is in the settings now ("Server and anticheat"): before, it could only be switched on in the file.
-
-**Counting, verification and HUD**
-
-- fix — the pinned list no longer disappears when you change dimension during a recount.
-- fix — two armor stands or minecarts right next to each other in the schematic no longer both count after placing one.
-- fix — spread water and lava that match the schematic no longer count as missing, so a fountain reaches 100%.
-- fix — a block whose cell holds grass or a fern counts as missing again.
-- fix — a damaged verification cache file no longer stops the cache from being saved forever.
-- fix — block verification no longer goes blind after a few big layers while you page through layers, and it reaches the far layers of huge schematics.
-- fix — with more errors than the marker limit, the nearest cells get the markers, not random ones.
-- fix — the verification summary says so when part of the area is not loaded and was not checked.
-- fix — the letter U in the recipe book and creative search no longer starts a chest search.
-- fix — on the HUD position screen the panel no longer leaves the screen after the window shrinks or the GUI scale grows.
-- fix — after leaving a server the mod no longer keeps the whole old world in memory.
-- fix — "Reset all" also resets the settings shared with Easy Place Fix+ and the hologram transparency; hotkeys set before the second mod was installed are no longer lost.
-
-**Schematics screen**
-
-- fix — double-click works at last: on a file it places the schematic, on a placement it opens "Move", on a group header it folds the group, in a text field it selects everything.
-- fix — with the "Materials" tab open on a placed schematic, the world recount runs once per tick, not every frame: the screen no longer lags on big schematics.
-- fix — when the whole build is above "Count up to Y", the "Materials" table is empty and says why, instead of showing the whole schematic as missing.
-- fix — while a new schematic is loading, the "Party" button no longer opens the Party of the previous one.
-- fix — with a schematic placed twice at different heights, "Disable on the current layer" uses the selected copy, not the first one found.
-- fix — the "Changed" filter no longer hides while it is on in a narrow window: it can always be switched off.
-- fix — in the "Split into zones" fields, digits, Enter and Delete no longer go to the file list (Enter placed the schematic, Delete asked to remove the file).
-- fix — with a drop-down open in the settings window, Enter no longer places the schematic under it and the wheel no longer scrolls the list below.
-- fix — the row selected in the server list (Syncmatica) is kept after "Download", "Load" and "Unload".
-- fix — an emoji in a name field is erased as a whole; before, half of it crashed the game on Linux and macOS when renaming a file.
-- fix — tooltips of rows hidden under the table header no longer pop up, and the scroll thumb keeps up with the cursor.
-
-**Chests and item transfer**
-
-- fix — broken or moved chests and shulker boxes leave the stock as soon as you are near their place.
-- fix — after looking up a recipe on top of a chest, items taken and put back are recorded again.
-- fix — two singleplayer worlds with the same name no longer share one stock.
-- fix — "Find in chests" no longer reports finds that are not there while all chests are highlighted, and "Clear search" switches that highlight off too.
-- fix — a shelf is no longer marked as a chest, and a selected chest that became a double one stays in the count.
-- fix — the transfer button on a furnace no longer leaves stone on the cursor or puts extra items back to smelt: the finished stack is taken as a whole.
-- fix — the transfer button on a loom no longer crafts the whole stack of banners, and an invisible banner card in a narrow window no longer catches clicks.
-
-**Party and holograms**
-
-- fix — in Party, waterlogged blocks, potted flowers and cauldrons are split the same way for everyone and no cell is left without an owner (all members should update).
-- fix — in Party you no longer see the upper halves of other members' doors and plants or the heads of their beds, and verification no longer calls them missing.
-- fix — after rejoining, Party remembers the far chunks it has already checked; after "Reload" on a schematic the split by cells keeps working.
-- fix — a new Party name can be accepted from a repeated invitation; a Party without members can no longer be sent as a broken invitation.
-- fix — with two schematics in different Parties, the HUD no longer says "shared list" while it shows shares only.
-- fix — "Only blocks from the inventory" with verification on no longer leaves ghosts of blocks you do not have.
-- fix — "Inner sides" switched on by that mode goes off together with it, even after a restart.
-- fix — support frames no longer hang in the world when Litematica holograms are off and no longer appear on a teammate's cell; "Support from the neighbouring layer" is lighter.
-- fix — the ghost of enchanted trimmed armor and of a patterned shield is no longer flooded with purple glint.
-- fix — with overlay outlines off, redstone, rails and string no longer lose their error highlight.
-- fix — the sub-region button in the Litematica editor opens the sub-region editor again, not the tab of this mod.
-
-**"Move" and the 3D preview**
-
-- fix — after moving a schematic with the Litematica tool, rotating and mirroring no longer bring it back to the old place, and the move itself can be undone.
-- fix — in "Look at the world", moving with the wheel or "+/−" is no longer rolled back when a coordinate field was selected; the height no longer jumps back after "Done" or Enter.
-- fix — "Undo" after deleting a schematic with its placements brings their groups back too, and pasting a position with Ctrl+V is undone with one press.
-- fix — the preview no longer shows what is built beyond the render distance as missing and no longer lowers the progress.
-- fix — progress is right when a region of the placement is moved, rotated or switched off; chests, shulker boxes, banners and heads that are not placed no longer look built.
-- fix — with "Cut" on, a click in the preview picks the visible block, not the hidden one above the cut.
-- fix — other glass, water, chests, shulker boxes and banners are visible behind glass in the preview again, from any angle.
-- fix — on wide screens the Voxy view in the "Selection" tab is no longer stretched, and the note about the simplified view matches the chosen quality.
-
-**Selection and schematic files**
-
-- fix — after saving a schematic under the same name, "Place", "Materials" and the export use the new build, not the old one.
-- fix — "Area analysis" warns when part of the selection is not loaded and its blocks are not counted; the 3D model of a zone fills in as chunks load.
-- fix — schematic search finds files when the schematics folder is a link to another folder.
-- fix — when paging through big schematics, the preview of the selected one no longer waits for all the ones you passed.
-- fix — the 2D selection map takes new colors after a resource pack change, and the thumbnail of a .schematic file appears right after opening it.
-- fix — the rename window warns that placements in other dimensions, worlds and servers keep the old name and will not load; a renamed placement shows its new name at once.
-- fix — when saving with a replacement, the name inside the schematic stays exactly as you typed it.
-
-**Materials, replacements and export**
-
-- fix — "Count up to Y" counts materials of a schematic that is not placed correctly even if the area was selected from top to bottom.
-- fix — disabling a replaced block no longer erases the replacement: "Enable" brings back the block you chose.
-- fix — after replacing torches, signs, banners or heads the row shows one name and one "Restore" item, which restores both the standing and the wall ones.
-- fix — the menu and the replacement window say honestly that replacing or disabling affects all variants of the item, and disabling water warns that water cauldrons go with it.
-- fix — "Reset" after disabling only armor stands or frames no longer says "blocks restored: 0".
-- fix — after sorting the gathering table in Excel or Google Sheets the number of shulker boxes is right.
-- fix — Chinese, Japanese and Korean names in exported pictures no longer turn into empty boxes.
-- fix — mushroom stems no longer add to logs in "Bulk materials".
-- fix — "Bulk materials" treats sulfur and magma blocks as mined instead of asking for sulfur spikes and magma cream.
-
-**Settings window**
-
-- fix — "Reset all" no longer fires on a double click: the confirmation is accepted 0.4 seconds later at the earliest.
-- fix — clicking another row while assigning a key no longer erases the previous key.
-- fix — a click on a field with a fractional number no longer sets the maximum; a minus can be typed again where negative numbers are allowed.
-- fix — "Back" returns to Mod Menu if the settings were opened from there; the tab reset button no longer works blindly during a search.
-- fix — with Zone Focus installed, Easy Place's own aiming did not know about zones: it could place a block, an item frame, an armor stand or ice from a hidden zone you cannot see. A hidden zone is now hidden from it as well.
-- fix — item frames, paintings and armor stands from a hidden Zone Focus zone kept their blue outline although the hologram itself was hidden.
-
-**Good to know.** If you use Easy Place Fix+, update it to 1.0.24 as well: it drives placement then. In a Party all members should update.
+**Good to know.** Easy Place Fix+ and Zone Focus have no builds for 26.1.x; the Easy Place fixes are built into this mod. In a Party all members should use the same mod version. The mod was tested with Sodium, Chest Tracker and Syncmatica; the 3D preview with Iris shaders on and the "Selection" view drawn by Voxy have not been tested on 26.1.x yet.
 
 #### 📦 You need
 
-Minecraft 26.3 · Fabric Loader · Fabric API · malilib · Litematica · Java 25 · Syncmatica — optional · Voxy — optional · Chest Tracker — optional
+Minecraft 26.1 / 26.1.1 / 26.1.2 · Fabric Loader · Fabric API · malilib · Litematica · Java 25 · Syncmatica — optional · Voxy — optional · Chest Tracker — optional
 
 ## 1.0.51-beta.1 — 2026-12-20
 
@@ -225,44 +107,50 @@ Minecraft 26.4, 26.3, 26.2
 
 #### 📦 You need
 
-Minecraft 26.3 · Fabric Loader · Fabric API · malilib · Litematica · Java 25 · Syncmatica — optional · Voxy — optional · Chest Tracker — optional
+Minecraft 26.4 · Fabric Loader 0.20.1+ · Fabric API · malilib 0.31.0 · Litematica 0.30.0 · Java 25
 
 ## 1.0.49 — 2026-12-07
 
 Minecraft 26.4, 26.3
 
-#### New
-- **Shulkers holding needed items are highlighted.** In your inventory and in any open container, a shulker box or bundle that holds something still missing for the schematic or the layer gets a gold frame. Hover it to see what is needed inside: "Needed inside: Stone ×5 (missing 3)". Setting: "Highlight" → "Inside a container" → "Highlight shulkers with needed items", on by default.
+The current Material HUD, now for Minecraft 26.4. Everything from 1.0.49 for 26.3 works the same way.
 
-- **"Show only what to remove" — a new option under "Do not dig the wrong thing"** (Easy Place tab). While it is on, the schematic hologram is not drawn and only what has to be removed is highlighted in the world: extra blocks and blocks that are not in their place. Easy Place does not place into the schematic meanwhile; turn the option off and the hologram is back.
+#### New for 26.4
+- **The new 26.4 blocks are in the material list, in the HUD and in Easy Place:** snow bricks and packed ice bricks (with stairs, slabs and walls), calcite stairs, slab, wall and pillar, polished calcite and polished calcite bricks (with stairs, slabs and walls), chiseled packed ice, chiseled soulshale, brittle ice, icicles and ice crystals.
+- **Jukebox.** In 26.4 it has a new state which the game turns on by itself when a storage block stands above the jukebox. Easy Place places the jukebox as before and does not try to pick that state by aiming.
+- **Mushrooms.** In 26.4 a mushroom can be placed at any light level — Easy Place places them in the light too, as the game does.
+- **Keys in the inventory and in the mod's windows.** In 26.4 the game hides the mouse cursor when you press Tab, Enter, Space or an arrow key in a menu. In the mod's windows the cursor stays where it is, and the "Banner recipe on hover" card still pages with the arrow keys and the mouse wheel.
 
-#### Fixed
-- fix — **In the "Materials" tab the list scrolled back by itself.** After you selected a row or disabled a block, the list jumped back to that row every second, and in the "HUD list" it went to the very bottom and could not be scrolled up.
-- fix — **On a server, cushions, minecarts, armor stands and item frames were missing from the HUD and from the exported table.** Only entities within 12 blocks of the player counted as missing. An entity you have not yet seen in place now counts as missing, like a block; what you have placed is remembered across restarts.
-- fix — **Decorated pots "were no longer picked up or placed" with an old Easy Place Fix+.** While Easy Place Fix+ is installed, Easy Place is run by that mod, and its versions older than 1.0.23 do not place plain pots. Material HUD now says so once in chat and asks you to update it.
-- fix — **In Creative, the built-in Easy Place could place the wrong item** when the needed one was in the inventory rather than on the hotbar: a second chest landed on a chest instead of a cushion.
-
-**Good to know.** Right after the update, cushions, minecarts, armor stands and item frames you placed earlier show as missing until you come near them once: the mod has not seen them yet.
+**Good to know.** Zone Focus and Easy Place Fix+ need their own 26.4 builds (0.1.3 and 1.0.23 for 26.4). Syncmatica, Voxy and Chest Tracker are not out for 26.4 yet, so this build was not tested with them.
 
 #### 📦 You need
 
-Minecraft 26.3 · Fabric Loader · Fabric API · malilib · Litematica · Java 25 · Syncmatica — optional · Voxy — optional · Chest Tracker — optional
+Minecraft 26.4 · Fabric Loader 0.20.1+ · Fabric API · malilib 0.31.0 · Litematica 0.30.0 · Java 25
 
 ## 1.0.48 — 2026-12-05
 
 Minecraft 26.3, 26.2, 1.21.11
 
+Everything from 1.0.45–1.0.48, until now only for Minecraft 26.3, comes to 26.2 and 1.21.11 with this release.
+
 #### Fixed & changed
 - fix — **Chest search highlighted chests with the wrong banner.** The schematic needs a black banner with a pattern, but chests with plain black banners and with black banners of another pattern were marked too: the search compared the item type only. It now compares the pattern as well — only a chest holding exactly that banner is highlighted. The same goes for decorated pots with sherds, player heads and Light blocks, for slots of an open chest, the ender chest and item frames.
-- fix — **Plain decorated pots took two rows in the list, and auto-transfer shuffled them back and forth.** In 26.3 a pot without sherds is stored in two ways (no side data, or "four bricks"), and the mod treated them as different items. Auto-transfer took pots from a chest, put them straight back and took them again. A plain pot is now one row, and auto-transfer takes exactly what is missing.
-- fix — **Easy Place sometimes did not place a plain decorated pot.** Same cause: a pot from the crafting table "did not match" the pot in the schematic. Any pot without sherds is placed now; a pot with sherds needs the same sherds. The pot's contents are ignored.
-- Rotation is picked only for pots with sherds. A pot without sherds (or with the same sherd on all four sides) is placed as is and counts as built at any rotation — in the list, in the Ctrl+B check and in Litematica's overlay.
+- Rotation is picked only for decorated pots with sherds. A pot without sherds (or with the same sherd on all four sides) is placed as is and counts as built at any rotation — in the list, in the Ctrl+B check and in Litematica's overlay. The pot's contents are ignored.
 
-**Good to know.** If you use Easy Place Fix+, update it to 1.0.23 as well: while it is installed, Easy Place is run by that mod. In a Party every member should be on the same version — the list row of a plain pot is counted differently now.
+#### Party
+- fix — **Blocks were left over, or a shortage remained, after building together.** Every cell of the schematic now belongs to one Party member: in each layer the cells are split by shares, interleaved, the same on every client. "Missing" in the HUD and in Materials counts only your cells, so in any layer and at any stage of the build the shares add up to exactly what is missing. Others' building doesn't change your share.
+- A Party member sees only their own part in the world: holograms of other members' cells are hidden, and the crosshair and Easy Place pass through them. Place everything you see and the HUD reads zero. The share picked in the Party window decides which cells are shown; "Full list" shows the whole schematic. Armor stands and item frames from the schematic are split the same way.
+- Block verification (Ctrl+B) in a Party marks "missing", "wrong block" and "wrong state" only in your own cells. "Extra" blocks are still shown to everyone.
+- The Party works together with the other modes: "Only blocks from inventory", "Hide blocks without support", Litematica layers and Zone Focus zones.
+- fix — **A Party member's client didn't find the schematic even though the file was the same.** The Party compared lists with the host's personal replacements and disables applied. It now splits the schematic as it is in the file. For a Party created before this fix, the host presses "Use the new list" in the Party window once and shares the invite again.
+- fix — **A Party that was accepted but never found its schematic couldn't be left.** The Party window for such a schematic now also has "Leave the Party".
+- While a Party is on, its "Party #N" button sits in the Material HUD header — on every Schematics tab and in Settings. The Party button in the Materials tab is always violet: a dim outline without a Party, a bright pulsing dashed outline with one. "Leave" and "Disband" have a red dashed outline.
+
+**Good to know.** If you use Easy Place Fix+, update it to 1.0.23 as well: while it is installed, Easy Place is run by that mod. In a Party every member should be on the same version of the mod — cells are split differently now. The two plain-pot fixes from the 26.3 notes are not needed here: before 26.3 the game stores a pot without sherds in one way only.
 
 #### 📦 You need
 
-Minecraft 26.3 · Fabric Loader · Fabric API · malilib · Litematica · Java 25 · Syncmatica — optional · Voxy — optional · Chest Tracker — optional
+Minecraft 1.21.11 · Fabric Loader · Fabric API · malilib · Litematica · Java 21 · Syncmatica — optional · Voxy — optional · Chest Tracker — optional
 
 ## 1.0.47 — 2026-12-05
 
@@ -311,12 +199,11 @@ Minecraft 26.3 · Fabric Loader · Fabric API · malilib · Litematica · Java 2
 Minecraft 26.3, 26.2, 1.21.11
 
 #### Fixed
-- fix — **Game crash with the new Litematica (0.29.2).** The new Litematica stores the schematic outline width differently, and the mod crashed on the first frame of the world whenever a missing schematic entity (cushion, armor stand, item frame) was nearby. The width is now read in a way that works with both old and new Litematica versions.
-- fix — **The highlight of supports under cushions showed through walls.** The blue outline of a missing block under a cushion was drawn on top of everything, even with Litematica's "render through blocks" off, so it was visible through walls and floors. Now, like the rest of the highlight, it shows through blocks only with that setting on.
+- fix — **Game crash with the new Litematica (0.26.17).** The new Litematica stores the schematic outline width differently, and the mod crashed on the first frame of the world whenever a missing schematic entity (armor stand, item frame) was nearby. The width is now read in a way that works with both old and new Litematica versions.
 
 #### 📦 You need
 
-Minecraft 26.3 · Fabric Loader · Fabric API · malilib · Litematica · Java 25 · Syncmatica — optional · Voxy — optional · Chest Tracker — optional
+Minecraft 1.21.11 · Fabric Loader · Fabric API · malilib · Litematica · Java 21 · Syncmatica — optional · Voxy — optional · Chest Tracker — optional
 
 ## 1.0.43 — 2026-12-01
 
@@ -327,7 +214,7 @@ Minecraft 26.3, 26.2, 1.21.11
 
 #### 📦 You need
 
-Minecraft 26.3 · Fabric Loader · Fabric API · malilib · Litematica · Java 25 · Syncmatica — optional · Voxy — optional · Chest Tracker — optional
+Minecraft 1.21.11 · Fabric Loader · Fabric API · malilib · Litematica · Java 21 · Syncmatica — optional · Voxy — optional · Chest Tracker — optional
 
 ## 1.0.42 — 2026-11-27
 
@@ -338,18 +225,27 @@ Minecraft 26.3, 26.2, 1.21.11
 
 #### 📦 You need
 
-Minecraft 26.3 · Fabric Loader · Fabric API · malilib · Litematica · Java 25 · Syncmatica — optional · Voxy — optional · Chest Tracker — optional
+Minecraft 1.21.11 · Fabric Loader · Fabric API · malilib · Litematica · Java 21 · Syncmatica — optional · Voxy — optional · Chest Tracker — optional
 
 ## 1.0.41 — 2026-11-27
 
 Minecraft 26.3, 26.2, 1.21.11
 
+The fix from 1.0.40, until now only for Minecraft 26.3, comes to 26.2 and 1.21.11 with this release.
+
 #### Added
 - **"Count 'Wrong block'".** A new toggle in the HUD tab, right under "Only empty spots". With it on, the material list counts a block as needed not only where the world is empty ("Missing" in the block check) but also where a block of another type stands ("Wrong block"): you will have to break it and place the right one anyway. It applies to the HUD panel, the Materials tab and the list export at once. A wrong state — rotation, half, on/off — is still not counted: the block is the same, no new one is needed. A banner, pot or head with a different pattern counts as a wrong block. Off by default — without it everything is counted exactly as before. With "Only empty spots" off the toggle is inactive: everything placed wrong is counted already. For far chunks last checked by an older version of the mod, the toggle starts to apply once you are near them again.
+- **Far-origin note** ("far: N blocks") next to "Origin point" in the Selection tab, and **"Save a fixed copy"** in the Library for schematics you already saved: same blocks, entities and chest contents, but the origin sits at the corner of the schematic.
+
+#### Fixed
+- fix — **A schematic saved from the Selection tab did not show up for players without Material HUD** when "Own origin" was left far away from an earlier build: its blocks ended up hundreds of blocks from the origin, and Litematica placed the schematic out of sight. The "Save schematic" window now notices a far origin (more than 64 blocks from the selection), warns about it and by default moves it back to the selection.
+- fix — **The origin's "Move in world" button switched your own origin on by itself.** It is now available only with "Own origin" on.
+
+Details: 1.0.40 in the [changelog](https://modrinth.com/mod/material-hud/changelog).
 
 #### 📦 You need
 
-Minecraft 26.3 · Fabric Loader · Fabric API · malilib · Litematica · Java 25 · Syncmatica — optional · Voxy — optional · Chest Tracker — optional
+Minecraft 1.21.11 · Fabric Loader · Fabric API · malilib · Litematica · Java 21 · Syncmatica — optional · Voxy — optional · Chest Tracker — optional
 
 ## 1.0.40 — 2026-11-27
 
@@ -371,12 +267,26 @@ Minecraft 26.3 · Fabric Loader · Fabric API · malilib · Litematica · Java 2
 
 Minecraft 26.3, 26.2, 1.21.11
 
+Everything from 1.0.35–1.0.38, until now only for Minecraft 26.3, comes to 26.2 and 1.21.11 with this release.
+
+#### New
+- **Party: building as a team.** The Materials tab of a schematic has a **Party** button: the material list is split into shares between players, in whole stacks, so nobody takes someone else's blocks. Send the invitation with "Share to chat" or "Copy invitation" — players with Material HUD join with one click and see their share in the table, the HUD list and the export. No server side needed; everyone needs the same schematic file.
+- **Banner recipes.** Hover a banner with a pattern — in the Materials tab, or with Shift held in the inventory and containers — and a recipe card opens: "What you need" and one page per pattern in loom order. Click a pattern or an item to see how to get it.
+- **Pin a banner recipe at the loom.** Right-click a banner row in the Materials tab → "Pin recipe at the loom": the card stands next to the loom window, opens the next step when you put the banner in and marks the finished ones.
+- **"Only missing" without a placement — by inventory.** For a schematic that isn't placed, the toggle works like "Hide available" in Litematica and hides what you already carry, shulker boxes and bundles included. Chests aren't subtracted — "Count storage" does that.
+- **Storage numbers update by themselves.** "In inventory", "In chests" and "Missing" change as soon as you take or put away items or open a chest.
+- **Export: "Count storage" and "Count up to Y".** The export window can export what is missing minus your inventory and known chests, and count only what is at or below a set height.
+
 #### Fixed
-- fix — **"Hide portals" and the block check.** With "Hide portals" on (Ghost Alpha tab), the block check (Ctrl+B) no longer outlines portals and End portal frames: neither "missing" on the schematic's portals nor "extra" on a portal lit in the world, and its counters skip them too. No portal holograms — no boxes around them either. The material list still shows the portals.
+- fix — "Hide portals" now applies to the block check (Ctrl+B) too: no boxes on portals and End portal frames, and the counters skip them.
+- fix — the Materials tab showed the materials of a disabled schematic; now it shows the enabled one.
+- fix — "Support from adjacent layer" listed blocks whose support could not be placed itself (hanging sign columns, vine chains) and offered falling blocks with nothing under them as a support.
+
+Details of each step: 1.0.35–1.0.38 in the [changelog](https://modrinth.com/mod/material-hud/changelog).
 
 #### 📦 You need
 
-Minecraft 26.3 · Fabric Loader · Fabric API · malilib · Litematica · Java 25 · Syncmatica — optional · Voxy — optional · Chest Tracker — optional
+Minecraft 1.21.11 · Fabric Loader · Fabric API · malilib · Litematica · Java 21 · Syncmatica — optional · Voxy — optional · Chest Tracker — optional
 
 ## 1.0.38 — 2026-11-25
 
@@ -453,7 +363,7 @@ Minecraft 26.3, 26.2, 1.21.11
 
 #### 📦 You need
 
-Minecraft 26.3 · Fabric Loader · Fabric API · malilib · Litematica · Java 25 · Syncmatica — optional · Voxy — optional · Chest Tracker — optional
+Minecraft 1.21.11 · Fabric Loader · Fabric API · malilib · Litematica · Java 21 · Syncmatica — optional · Voxy — optional · Chest Tracker — optional
 
 ## 1.0.33 — 2026-11-21
 
@@ -464,7 +374,7 @@ Minecraft 26.3, 26.2, 1.21.11
 
 #### 📦 You need
 
-Minecraft 26.3 · Fabric Loader · Fabric API · malilib · Litematica · Java 25 · Syncmatica — optional · Voxy — optional
+Minecraft 1.21.11 · Fabric Loader · Fabric API · malilib · Litematica · Java 21 · Syncmatica — optional · Voxy — optional
 
 ## 1.0.32 — 2026-11-20
 
@@ -487,7 +397,7 @@ Minecraft 26.3, 26.2, 1.21.11
 
 #### 📦 You need
 
-Minecraft 26.3 · Fabric Loader · Fabric API · malilib · Litematica · Java 25 · Syncmatica — optional · Voxy — optional
+Minecraft 1.21.11 · Fabric Loader · Fabric API · malilib · Litematica · Java 21 · Syncmatica — optional · Voxy — optional
 
 ## 1.0.31 — 2026-11-19
 
@@ -498,23 +408,22 @@ Minecraft 26.3, 26.2, 1.21.11
 
 #### 📦 You need
 
-Minecraft 26.3 · Fabric Loader · Fabric API · malilib · Litematica · Java 25 · Syncmatica — optional · Voxy — optional
+Minecraft 1.21.11 · Fabric Loader · Fabric API · malilib · Litematica · Java 21 · Syncmatica — optional · Voxy — optional
 
 ## 1.0.30 — 2026-11-17
 
 Minecraft 26.3, 26.2, 1.21.11
 
 #### Fixed
-- fix — **placed cushions, armor stands and item frames counted as missing from a distance.** The server only sends entities within its own radius around the player, which is smaller than the chunk distance. Beyond it the mod could not find the entity and showed it as not placed, both in the Ctrl+B check and in the material list. Beyond that radius the mod now uses the last check made up close; if there was none, the entity is not counted as missing.
-- fix — **Easy Place did not place the block under a cushion.** A cushion rests on any block with an outline, often in the same cell: a button, pressure plate, carpet, snow, slab, trapdoor, cauldron, hopper, composter and others. The cushion hologram covered such a block and the click never reached it. Clicking the cushion hologram now places the block under it first, and the cushion itself with the next click.
-- fix — **in "Only blocks from inventory" mode cushions and other entities were shown without the item on hand.** An entity hologram, its frame in the Ctrl+B check and its highlight now show only when you carry the item for it, just like blocks.
+- fix — **placed armor stands, item frames and paintings counted as missing from a distance.** The server only sends entities within its own radius around the player, which is smaller than the chunk distance. Beyond it the mod could not find the entity and showed it as not placed, both in the Ctrl+B check and in the material list. Beyond that radius the mod now uses the last check made up close; if there was none, the entity is not counted as missing.
+- fix — **in "Only blocks from inventory" mode armor stands and other entities were shown without the item on hand.** An entity hologram, its frame in the Ctrl+B check and its highlight now show only when you carry the item for it, just like blocks.
 
 #### New
-- **Highlight entities** (*Ghost Alpha* tab, on by default). Cushions, armor stands, item frames, paintings and other schematic entities that are not in the world yet are highlighted just like missing blocks, in the same Litematica color. A missing block under a cushion is outlined on top of its hologram so you can see it.
+- **Highlight entities** (*Ghost Alpha* tab, on by default). Armor stands, item frames, paintings and other schematic entities that are not in the world yet are highlighted just like missing blocks, in the same Litematica color.
 
 #### 📦 You need
 
-Minecraft 26.3 · Fabric Loader · Fabric API · malilib · Litematica · Java 25 · Syncmatica — optional · Voxy — optional
+Minecraft 1.21.11 · Fabric Loader · Fabric API · malilib · Litematica · Java 21 · Syncmatica — optional · Voxy — optional
 
 ## 1.0.29 — 2026-11-14
 
@@ -525,7 +434,7 @@ Minecraft 26.3, 26.2, 1.21.11
 
 #### 📦 You need
 
-Minecraft 26.3 · Fabric Loader · Fabric API · malilib · Litematica · Java 25 · Syncmatica — optional · Voxy — optional
+Minecraft 1.21.11 · Fabric Loader · Fabric API · malilib · Litematica · Java 21 · Syncmatica — optional · Voxy — optional
 
 ## 1.0.28 — 2026-11-14
 
@@ -540,7 +449,7 @@ Minecraft 26.3, 26.2, 1.21.11
 
 #### 📦 You need
 
-Minecraft 26.3 · Fabric Loader · Fabric API · malilib · Litematica · Java 25 · Syncmatica — optional · Voxy — optional
+Minecraft 1.21.11 · Fabric Loader · Fabric API · malilib · Litematica · Java 21 · Syncmatica — optional · Voxy — optional
 
 ## 1.0.27 — 2026-11-13
 
@@ -551,7 +460,7 @@ Minecraft 26.3, 26.2, 1.21.11
 
 #### 📦 You need
 
-Minecraft 26.3 · Fabric Loader · Fabric API · malilib · Litematica · Java 25 · Syncmatica — optional · Voxy — optional
+Minecraft 1.21.11 · Fabric Loader · Fabric API · malilib · Litematica · Java 21 · Syncmatica — optional · Voxy — optional
 
 ## 1.0.26 — 2026-11-11
 
@@ -563,7 +472,7 @@ Minecraft 26.3, 26.2, 1.21.11
 
 #### 📦 You need
 
-Minecraft 26.3 · Fabric Loader · Fabric API · malilib · Litematica · Java 25 · Syncmatica — optional · Voxy — optional
+Minecraft 1.21.11 · Fabric Loader · Fabric API · malilib · Litematica · Java 21 · Syncmatica — optional · Voxy — optional
 
 ## 1.0.25 — 2026-11-06
 
@@ -574,21 +483,23 @@ Minecraft 26.3, 26.2, 1.21.11
 
 #### 📦 You need
 
-Minecraft 26.3 · Fabric Loader · Fabric API · malilib · Litematica · Java 25 · Syncmatica — optional · Voxy — optional
+Minecraft 1.21.11 · Fabric Loader · Fabric API · malilib · Litematica · Java 21 · Syncmatica — optional · Voxy — optional
 
 ## 1.0.24 — 2026-10-29
 
 Minecraft 26.3, 26.2, 1.21.11
 
-#### Fixed
-- fix — **the storage search did not light up your ender chest.** When the item you are looking for (the *Search storages* key, *Find in chests* in the Materials table, *Highlight all chests regardless of layer/page*) is in your ender chest, every ender chest nearby now glows with the item name above it — they all open the same contents. Only while *Count ender chest* is on.
-- fix — ***Find in chests* said the item was never seen** when it lay only in your ender chest and no ender chest was nearby. Now it says the item is in your ender chest, and the search stays on until you come close to one.
+#### New
+- **Your stash — count materials only from the chests you pick.** "In chests" used to count every storage you had ever opened on the server: friends' chests, the shared warehouse, a stray barrel. Now there is a small *Your stash* tile in Settings → HUD, right under *Look*. Bind *Pick chests*, press it in game and right-click your chests, barrels and shulker boxes to add them or take them out — the chest does not open and nothing is placed from your hand, Easy Place on or off. Picked storages glow green; picked but never opened ones glow orange, because the mod learns what is inside only when you open them. The first pick turns *Only chosen chests* on, and from then on "In chests", *Count storage* and the storage search highlight use only your stash. A picked chest stays picked when it becomes a double chest; a broken one leaves the list by itself. Off by default, the key is not set.
+- **Your ender chest counts as storage** — like *litematica-enderchest-materials*, but smarter. Open it once and its contents, with shulker boxes and bundles inside, go into "In chests" and *Count storage*. The snapshot is kept after you leave the game, shared by all dimensions of the server and separate for each account. It counts in *Only chosen chests* mode too — nobody else can take from it. In picking mode, right-click the ender chest to count it or not. The storage search lights up every ender chest nearby when yours holds what you look for — they all open the same contents. *Count ender chest* sits next to *Count storage*, on by default.
+- **The "In chests" column hint says what counts right now:** only chosen chests (and how many), the ender chest.
+- **Find in chests** from the Materials table tells you when the item is only in chests you have not picked, or only in your ender chest with no ender chest nearby.
 
 **Tip:** chests and the ender chest change the HUD only with *Count storage* on (rows you already have in storage disappear; *Show shortfall* subtracts them). The *In chests* column of the Materials table always counts them.
 
 #### 📦 You need
 
-Minecraft 26.3 · Fabric Loader · Fabric API · malilib · Litematica · Java 25 · Syncmatica — optional · Voxy — optional
+Minecraft 1.21.11 · Fabric Loader · Fabric API · malilib · Litematica · Java 21 · Syncmatica — optional · Voxy — optional
 
 ## 1.0.23 — 2026-10-29
 
@@ -630,7 +541,7 @@ Minecraft 26.3, 26.2, 1.21.11
 
 #### 📦 You need
 
-Minecraft 26.3 · Fabric Loader · Fabric API · malilib · Litematica · Java 25 · Syncmatica — optional · Voxy — optional
+Minecraft 1.21.11 · Fabric Loader · Fabric API · malilib · Litematica · Java 21 · Syncmatica — optional · Voxy — optional
 
 ## 1.0.21 — 2026-10-24
 
@@ -644,7 +555,7 @@ Minecraft 26.3, 26.2, 1.21.11
 
 #### 📦 You need
 
-Minecraft 26.3 · Fabric Loader · Fabric API · malilib · Litematica · Java 25 · Syncmatica — optional · Voxy — optional
+Minecraft 1.21.11 · Fabric Loader · Fabric API · malilib · Litematica · Java 21 · Syncmatica — optional · Voxy — optional
 
 ## 1.0.20 — 2026-10-23
 
@@ -662,7 +573,7 @@ Minecraft 26.3, 26.2, 1.21.11
 
 #### 📦 You need
 
-Minecraft 26.3 · Fabric Loader · Fabric API · malilib · Litematica · Java 25 · Syncmatica — optional · Voxy — optional
+Minecraft 1.21.11 · Fabric Loader · Fabric API · malilib · Litematica · Java 21 · Syncmatica — optional · Voxy — optional
 
 ## 1.0.19 — 2026-10-22
 
@@ -677,17 +588,16 @@ Minecraft 26.3, 26.2, 1.21.11
 
 #### 📦 You need
 
-Minecraft 26.3 · Fabric Loader · Fabric API · malilib · Litematica · Java 25 · Syncmatica — optional · Voxy — optional
+Minecraft 1.21.11 · Fabric Loader · Fabric API · malilib · Litematica · Java 21 · Syncmatica — optional · Voxy — optional
 
 ## 1.0.18 — 2026-10-21
 
 Minecraft 26.3, 26.2, 1.21.11
 
 #### New
-- **Disable anything in the materials list.** Right-click a row → **Disable block** now also works for **water and lava** (waterlogged stairs, slabs and fences stay dry), for **entities** — item frames, armor stands, paintings, minecarts, boats, End crystals, cushions — and for **items in frames** (the frame stays, empty). A disabled row stays in place, greyed out, with a gold button to bring it back. It leaves the holograms, the HUD, Easy Place and every export, and is remembered for that schematic file.
+- **Disable anything in the materials list.** Right-click a row → **Disable block** now also works for **water and lava** (waterlogged stairs, slabs and fences stay dry), for **entities** — item frames, armor stands, paintings, minecarts, boats, End crystals — and for **items in frames** (the frame stays, empty). A disabled row stays in place, greyed out, with a gold button to bring it back. It leaves the holograms, the HUD, Easy Place and every export, and is remembered for that schematic file.
 - **Disable from the HUD list.** The same menu item in the **HUD list** turns the block off in every enabled placement's schematic.
 - The export window now says how many disabled blocks are left out of the table.
-- **"Side" view** in the schematic preview, and a section preview for **Zone Focus 0.1.0** (Material HUD API 6).
 
 #### Fixed
 - fix — **"Only missing" did nothing in a schematic's list.** A placed schematic is now checked against the world over the whole build — Litematica layers and the hologram don't matter, the placement can even be turned off. With the toggle on, **Total** becomes **Left** (what is still to place, the same number as in the HUD list) and the rows are sorted by it. For a schematic that isn't placed, the toggle is greyed out and its tooltip says why.
@@ -695,7 +605,7 @@ Minecraft 26.3, 26.2, 1.21.11
 
 #### 📦 You need
 
-Minecraft 26.3 · Fabric Loader · Fabric API · malilib · Litematica · Java 25 · Syncmatica — optional · Voxy — optional
+Minecraft 1.21.11 · Fabric Loader · Fabric API · malilib · Litematica · Java 21 · Syncmatica — optional · Voxy — optional
 
 ## 1.0.17 — 2026-10-20
 
@@ -705,22 +615,34 @@ Minecraft 26.3, 26.2, 1.21.11
 
 #### 📦 You need
 
-Minecraft 26.3 · Fabric Loader · Fabric API · malilib · Litematica · Java 25 · Syncmatica — optional · Voxy — optional
+Minecraft 1.21.11 · Fabric Loader · Fabric API · malilib 0.27.20 · Litematica 0.26.16 · Java 21 · Syncmatica — optional · Voxy — optional
 
 ## 1.0.16 — 2026-10-20
 
 Minecraft 26.3, 26.2, 1.21.11
 
+Everything from 1.0.15 (until now only for 26.3) plus the new layer cut.
+
+#### Selection tab — 3D preview by Voxy
+
+- **Have Voxy installed? The 3D preview now uses it.** If the [Voxy](https://modrinth.com/mod/voxy) mod is in your modpack, the 3D view on the Selection tab is drawn by Voxy itself — the same far-terrain LODs you see in game: textured, far beyond the loaded chunks, smooth to rotate, and Material HUD builds nothing on its own. Clicking a block in the view sets a corner, as before.
+- **Voxy is optional and not included.** Without it — or with an Iris shader pack on — Material HUD draws the preview itself, as before.
+- **Without Voxy the preview is much lighter too.** Reading the loaded area no longer stalls the game: at 32 chunks it went from ~25 s to 1.5–5 s. Rotating no longer re-sends the whole model every frame — it stays in video memory. At 32 chunks the terrain is twice as detailed and colored by the top block (grass, not the stone under it). The 2D map is only built while 2D is shown.
+
+#### Selection tab — Look at the world
+- **"Look at the world"** (top row): the menu slides away and you play as usual — walk, fly, break and place blocks — while the coordinates card stays in the top-right corner as a HUD.
+- **R** — cursor on the card: type coordinates, press +/−, move a corner to where you stand, or **Reset** the selection right there. **R** again or a click outside the card — back to the game. **Esc** — back to the whole Selection screen. The key is in mod settings → Hotkeys → Screens.
+- **Coordinates card** in the top right: X Y Z columns in axis colors, one big square +/− button per field — top half +, bottom half − (Shift ×10, Ctrl ×100, right-click — the opposite step).
+- **Simple / Multi-box** moved to the screen's Settings → **Multi-box selection** (off by default).
+- fix — **the origin point showed 60000000 when the selection was empty.** Now 0.
+
 #### Selection tab — cut by layers
 - **Cut the preview layer by layer inside your selection.** The "Cut" slider on the Selection tab now walks the layers of the selected box: move it left and the 3D view shows only the selection, block by block, up to that layer — the line under the view says "Layer 3 of 6 · Y 83". Far right — the whole area again. The mouse wheel over the slider steps one layer.
 - **Works with Voxy too.** While you cut, Material HUD draws the view itself (Voxy can't cut it); back at the far right, Voxy draws again.
 
-#### Coordinates card
-- **Bigger, square +/− buttons.** Each X, Y and Z field has one square button: top half +, bottom half − (Shift ×10, Ctrl ×100, right-click — the opposite step).
-
 #### 📦 You need
 
-Minecraft 26.3 · Fabric Loader · Fabric API · malilib · Litematica · Java 25 · Syncmatica — optional · Voxy — optional
+Minecraft 1.21.11 · Fabric Loader · Fabric API · malilib 0.27.20 · Litematica 0.26.16 · Java 21 · Syncmatica — optional · Voxy — optional
 
 ## 1.0.15 — 2026-10-20
 
@@ -762,7 +684,7 @@ Minecraft 26.3, 26.2, 1.21.11
 
 #### 📦 You need
 
-Minecraft 26.3 · Fabric Loader · Fabric API · malilib · Litematica · Java 25 · Syncmatica — optional
+Minecraft 1.21.11 · Fabric Loader · Fabric API · malilib 0.27.20 · Litematica 0.26.16 · Java 21 · Syncmatica — optional
 
 ## 1.0.13 — 2026-10-17
 
@@ -775,7 +697,7 @@ Small fix on top of 1.0.12.
 
 #### 📦 You need
 
-Minecraft 26.3 · Fabric Loader · Fabric API · malilib · Litematica · Java 25 · Syncmatica — optional
+Minecraft 1.21.11 · Fabric Loader · Fabric API · malilib 0.27.20 · Litematica 0.26.16 · Java 21 · Syncmatica — optional
 
 ## 1.0.12 — 2026-10-17
 
@@ -819,11 +741,12 @@ With Syncmatica installed and a server that has it:
 - **Only missing** in **Materials** is now a gathering list: it hides only what is already built in the world. Your inventory and chests are no longer subtracted — turn on **Count storage** for that.
 
 #### Fixed
+- fix — **Orbit (O) in the placement editor crashed the game** on 1.21.11. It works now, without distance fog.
 - fix — **the Material HUD button in Litematica's main menu could sit under another mod's button** (for example Printer). It now always finds a free spot next to other mods' buttons.
 
 #### 📦 You need
 
-Minecraft 26.3 · Fabric Loader · Fabric API · malilib · Litematica · Java 25 · Syncmatica — optional
+Minecraft 1.21.11 · Fabric Loader · Fabric API · malilib 0.27.20 · Litematica 0.26.16 · Java 21 · Syncmatica — optional
 
 ## 1.0.11 — 2026-10-15
 
@@ -853,7 +776,7 @@ Minecraft 26.3, 26.2, 1.21.11
 
 #### 📦 You need
 
-Minecraft 26.3 · Fabric Loader · Fabric API · malilib · Litematica · Java 25
+Minecraft 1.21.11 · Fabric Loader · Fabric API · malilib 0.27.20 · Litematica 0.26.16 · Java 21
 
 ## 1.0.10 — 2026-10-13
 
@@ -870,7 +793,7 @@ Minecraft 26.3, 26.2, 1.21.11
 
 #### 📦 You need
 
-Minecraft 26.3 · Fabric Loader · Fabric API · malilib · Litematica · Java 25
+Minecraft 1.21.11 · Fabric Loader · Fabric API · malilib 0.27.20 · Litematica 0.26.16 · Java 21
 
 ## 1.0.9 — 2026-10-13
 
@@ -895,6 +818,16 @@ Banners and decorated pots are listed by their name only: the pattern and the sh
 
 #### Also in this line: 1.0.8
 
+The 1.21.11 version catches up with the main line: the last release for 1.21.11 was 0.0.18. Everything added since then is here, ported to Minecraft 1.21.11 and Litematica 0.26.
+
+#### Everything since 0.0.18
+- **The Schematics tab**: library with thumbnails and search, 3D preview, placing with the top view and orbit camera, the list of placements, materials, block replacement, export tables (Excel, Google Sheets, CSV, Discord, picture), trash.
+- **Entities from the schematic** in the list and in Easy Place: armor stands, item frames, paintings and more.
+- **Holograms**: only blocks you have, hide blocks without support, support from the next layer, translucent entity holograms.
+- **Next to a chest**: the panel sits beside it, plus a "Move everything needed" button and automatic transfer.
+- **The orbit camera** in the placement editor collides with blocks instead of flying through them.
+- **Easy Place**: iron guards, finishing plants and powered shelves, giving up on cells the server refuses, and many fixes.
+
 #### New: disable a block in the schematic
 On the Schematics tab, in **Materials**, right-click a row and choose **Disable block**. The block leaves the holograms, the material list and Easy Place; the schematic file is not changed. The row stays in the list, crossed out, with a gold button that turns the block back on — like resetting a key on the Keys tab.
 
@@ -915,11 +848,13 @@ Three switches under it, all on by default: **Outside the schematic**, **Correct
 #### Fixes
 - fix — **Easy Place did not place some blocks until you took one in your hand or placed one yourself.** Litematica looked for the block in your inventory only with exactly the same item data, so a block with a name, a description or a server plugin tag was not found. Now it is found and taken into your hand like any other.
 
-Also includes 1.0.7 (beta): the orbit camera in the placement editor no longer flies through blocks.
+#### Only in the 1.21.11 version
+- Text fields have no IME input preview: Minecraft 1.21.11 does not have it.
+- Chests, shulker boxes, heads and banners in the 3D preview are turned only by facing.
 
 #### 📦 You need
 
-Minecraft 26.3 · Fabric Loader · Fabric API · malilib · Litematica · Java 25
+Minecraft 1.21.11 · Fabric Loader · Fabric API · malilib 0.27.20 · Litematica 0.26.16 · Java 21
 
 ## 1.0.8 — 2026-10-13
 
@@ -960,11 +895,11 @@ In the placement editor's **Orbit** view the camera now collides with the world,
 
 Only real blocks stop it: the schematic's holograms and liquids don't. The mouse aims from where the camera actually is, so clicks always match the picture.
 
-Also out now for **Minecraft 26.2** as 1.0.7+26.2.
+Same as 1.0.7+26.3.
 
 #### 📦 You need
 
-Minecraft 26.3 · Fabric Loader · Fabric API · malilib · Litematica · Java 25
+Minecraft 26.2 · Fabric Loader · Fabric API · malilib 0.29.6 · Litematica 0.28.8 · Java 25
 
 ## 1.0.6 — 2026-10-10
 
@@ -1202,13 +1137,13 @@ Two new settings, both on by default: **Count entities** (HUD tab) and **Place e
 
 Minecraft 26.3, 26.2
 
-- **Crash with Litematica 0.29.1.** Litematica 0.29.1 counts entities in the material list: `MaterialListUtils.getMaterialList` gained three entity maps and the old overload was removed, so a build against 0.29.0 crashed on the first recount (`NoSuchMethodError` in `LayerCountManager.publishResults`). The method is now looked up once at startup (`core/MaterialListCompat`): the new one gets empty entity maps (the HUD counts blocks, as before), otherwise the old one is used. One jar works with both 0.29.0 and 0.29.1.
+- **Ready for newer Litematica.** Litematica 0.29.1 (26.3) added three entity maps to `MaterialListUtils.getMaterialList` and removed the old overload, which crashed the 26.3 build. 26.2 (0.28.x) is not affected, but the call goes through the same `core/MaterialListCompat` bridge, so a backport to 0.28.x will not crash the HUD.
 
 Everything else, including how the banner rows count your inventory, is the same as 0.0.21 (the slab completion is still out). The number 0.0.22 is reused: the earlier 0.0.22 was withdrawn on 22.09.
 
 #### 📦 You need
 
-Minecraft 26.3 · Fabric Loader · Fabric API · malilib · Litematica · Java 25
+Minecraft 26.2 · Fabric Loader · Fabric API · malilib · Litematica · Java 25
 
 ## 0.0.21 — 2026-09-22
 
@@ -1250,7 +1185,7 @@ Minecraft 26.2, 26.1.2, 26.1.1, 26.1, 1.21.11
 
 #### 📦 You need
 
-Minecraft 1.21.11 · Fabric Loader · Fabric API · malilib 0.27.19 · Litematica 0.26.14 · Java 21
+Minecraft 26.1–26.1.2 · Fabric Loader · Fabric API · malilib 0.28.11 · Litematica 0.27.12 · Java 25
 
 ## 0.0.17 — 2026-08-31
 
@@ -1274,7 +1209,7 @@ Minecraft 26.2, 26.1.2, 26.1.1, 26.1, 1.21.11
 
 #### 📦 You need
 
-Minecraft 1.21.11 · Fabric Loader · Fabric API · malilib 0.27.19 · Litematica 0.26.14 · Java 21
+Minecraft 26.1–26.1.2 · Fabric Loader · Fabric API · malilib 0.28.11 · Litematica 0.27.12 · Java 25
 
 ## 0.0.15 — 2026-08-29
 
@@ -1282,16 +1217,16 @@ Minecraft 26.2, 26.1.2, 26.1.1, 26.1, 1.21.11
 
 Everything the 26.2 branch gained since 0.0.6 is now here:
 
-- **Built-in modules with their own settings tabs** — Ghost Alpha (a transparency slider for the schematic ghosts, plus lean inner faces) and Easy Place (placement fixes for stairs, slabs, rails, levers, double chests, repeaters and more).
+- **Built-in modules with their own settings tabs** — Ghost Alpha (one transparency slider for the schematic ghosts, plus lean inner faces) and Easy Place (placement fixes for stairs, slabs, rails, levers, double chests, repeaters and more).
 - **Zone Focus module** — split a placed schematic into zones and build it piece by piece: materials counted per zone, everything outside the zone not rendered at all, mouse marking, the zone list with progress.
 - **Shelf check**, the **movable HUD panel**, storage-search fixes and the whole run of Easy Place fixes, up to tick-based click pacing that stops server timer anticheats from seeing bursts.
-- **The mod's button on Litematica's Render Layers screen** no longer overlaps the new "All" tab added in Litematica 0.26.14.
+- **The mod's button on Litematica's Render Layers screen** no longer overlaps the new "All" tab added in Litematica 0.27.12.
 
-**Two features are unavailable on this branch:** the hanging-sign guard in Easy Place (Litematica 0.26.x has no placement-protocol API to hook into) and lean inner faces for fluids (that renderer does not exist there) — lean inner faces for blocks work as usual.
+**Note for this branch:** the hanging-sign guard in Easy Place is not available — Litematica 0.27.x has no placement-protocol API to hook into.
 
 #### 📦 You need
 
-Minecraft 1.21.11 · Fabric Loader · Fabric API · malilib 0.27.19 · Litematica 0.26.14 · Java 21
+Minecraft 26.1–26.1.2 · Fabric Loader · Fabric API · malilib 0.28.11 · Litematica 0.27.12 · Java 25
 
 ## 0.0.14 — 2026-08-20
 

@@ -205,7 +205,7 @@ public final class DumpIcons implements CovJob
             }
             case OPEN_SCREEN ->
             {
-                mc.gui.setScreen(new Grid(this.samples));
+                mc.setScreen(new Grid(this.samples));
                 this.enter(Stage.SETTLE);
             }
             case SETTLE ->
@@ -220,7 +220,7 @@ public final class DumpIcons implements CovJob
             case SHOT ->
             {
                 this.shot = null;
-                Screenshot.takeScreenshot(mc.gameRenderer.mainRenderTarget(), image ->
+                Screenshot.takeScreenshot(mc.getMainRenderTarget(), image ->
                 {
                     try (NativeImage owned = image)
                     {
@@ -276,7 +276,7 @@ public final class DumpIcons implements CovJob
     public void close()
     {
         Minecraft mc = Minecraft.getInstance();
-        mc.gui.setScreen(null);
+        mc.setScreen(null);
 
         if (this.windowWBefore > 0 && this.windowHBefore > 0)
         {
@@ -327,7 +327,7 @@ public final class DumpIcons implements CovJob
 
         // Данные, по которым строки выгрузки различаются: узор флага, черепки вазы, зелье, краска, блеск
         HolderGetter<BannerPattern> patterns = mc.level.registryAccess().lookupOrThrow(Registries.BANNER_PATTERN);
-        ItemStack banner = new ItemStack(Items.BANNER.pick(DyeColor.RED));
+        ItemStack banner = new ItemStack(Items.RED_BANNER);
         banner.set(DataComponents.BANNER_PATTERNS, new BannerPatternLayers.Builder()
                 .addIfRegistered(patterns, BannerPatterns.CREEPER, DyeColor.BLACK)
                 .addIfRegistered(patterns, BannerPatterns.BORDER, DyeColor.YELLOW)
@@ -350,11 +350,11 @@ public final class DumpIcons implements CovJob
         this.samples.add(new Sample("diamond_sword+glint", shiny));
     }
 
-    private static Optional<ItemStackTemplate> sherd(String id)
+    private static Optional<Item> sherd(String id)
     {
         Item item = BuiltInRegistries.ITEM.getValue(Identifier.withDefaultNamespace(id));
 
-        return item == Items.AIR ? Optional.empty() : Optional.of(new ItemStackTemplate(item));
+        return item == Items.AIR ? Optional.empty() : Optional.of(item);
     }
 
     // ===== Выход =====

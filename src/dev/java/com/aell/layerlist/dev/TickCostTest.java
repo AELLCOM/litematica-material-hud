@@ -7,7 +7,7 @@ import fi.dy.masa.litematica.data.DataManager;
 import fi.dy.masa.litematica.schematic.LitematicaSchematic;
 import fi.dy.masa.litematica.schematic.placement.SchematicPlacement;
 import fi.dy.masa.malilib.util.LayerMode;
-import fi.dy.masa.malilib.util.position.LayerRange;
+import fi.dy.masa.malilib.util.LayerRange;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -173,7 +173,7 @@ public final class TickCostTest implements CovJob
 
             com.aell.layerlist.ghost.GhostSupport.onClientTick(mc);
         }));
-        CovOut.log("[tickcost] " + what + ": слои " + range.getMinLayerBoundary() + ".." + range.getMaxLayerBoundary() + ", опор вне слоя "
+        CovOut.log("[tickcost] " + what + ": слои " + range.getLayerMin() + ".." + range.getLayerMax() + ", опор вне слоя "
                 + com.aell.layerlist.ghost.GhostSupport.supportCount());
         this.report(what + ", проверка блоков", times(CALLS / 3, () -> verifier.onClientTick(mc)));
         CovOut.log("[tickcost] " + what + ": блоков " + hud.getBlocksTotal() + ", не поставлено " + hud.getBlocksMissing());
@@ -193,7 +193,7 @@ public final class TickCostTest implements CovJob
 
         for (int i = 0; i < 60_000 && set.size() < 80; ++i)
         {
-            BlockPos pos = new BlockPos(at.getX() - 40 + this.random.nextInt(80), (i % 2 == 0 ? DataManager.getRenderLayerRange().getMinLayerBoundary() - 1 + this.random.nextInt(3) : 170 + this.random.nextInt(110)), at.getZ() - 40 + this.random.nextInt(80));
+            BlockPos pos = new BlockPos(at.getX() - 40 + this.random.nextInt(80), (i % 2 == 0 ? DataManager.getRenderLayerRange().getLayerMin() - 1 + this.random.nextInt(3) : 170 + this.random.nextInt(110)), at.getZ() - 40 + this.random.nextInt(80));
             var state = world.getBlockState(pos);
 
             if (! state.isAir())

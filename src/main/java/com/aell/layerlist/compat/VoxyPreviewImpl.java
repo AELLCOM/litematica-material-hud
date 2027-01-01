@@ -3,10 +3,9 @@ package com.aell.layerlist.compat;
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.pipeline.TextureTarget;
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.renderpearl.api.GpuFormat;
-import com.mojang.renderpearl.api.device.GpuDevice;
-import com.mojang.renderpearl.api.textures.GpuTextureView;
-import com.mojang.renderpearl.backend.opengl.GlTextureView;
+import com.mojang.blaze3d.systems.GpuDevice;
+import com.mojang.blaze3d.textures.GpuTextureView;
+import com.mojang.blaze3d.opengl.GlTextureView;
 import java.lang.reflect.Method;
 import java.util.Locale;
 import me.cortex.voxy.client.core.IVoxyRenderSystemHolder;
@@ -41,6 +40,8 @@ final class VoxyPreviewImpl
     private static final float FAR_PLANE = 16384.0F;
     /** Фон кадра — тёмный, как у карты «Выделения» (0x0E0E11). */
     private static final Vector4f CLEAR_COLOR = new Vector4f(0.055F, 0.055F, 0.067F, 1.0F);
+    /** Он же числом ARGB: очистка кадра в 26.1.2 берёт int. */
+    private static final int CLEAR_ARGB = 0xFF0E0E11;
     private static final float NO_FOG_DISTANCE = 1.0E7F;
     private static final FogParameters NO_FOG = new FogParameters(CLEAR_COLOR.x, CLEAR_COLOR.y, CLEAR_COLOR.z, 0.0F,
             NO_FOG_DISTANCE, NO_FOG_DISTANCE, NO_FOG_DISTANCE, NO_FOG_DISTANCE);
@@ -68,27 +69,6 @@ final class VoxyPreviewImpl
 
     static boolean render(double x, double y, double z, float yaw, float pitch, float fov, int width, int height)
     {
-        Projection projection = new Projection();
-        // Соотношение сторон — окна: цель кадра ниже уменьшается по обеим осям одинаково
-        projection.setupPerspective(NEAR_PLANE, FAR_PLANE, fov, width, height);
-        return renderWith(x, y, z, yaw, pitch, projection.getMatrix(new Matrix4f()), width, height);
-    }
-
-    /**
-     * Кадр ортографической проекцией: окно {@code ±halfW × ±halfH} блоков вокруг оси взгляда (та же камера, что у
-     * ортографического превью Material HUD — так мир Voxy ложится ровно под голограмму). API 6.
-     */
-    static boolean renderOrtho(double x, double y, double z, float yaw, float pitch, float halfW, float halfH,
-            float near, float far, int width, int height)
-    {
-        boolean zeroToOne = RenderSystem.getDevice().getDeviceInfo().isZZeroToOne();
-        Matrix4f projectionMatrix = new Matrix4f().setOrtho(-halfW, halfW, -halfH, halfH, near, far, zeroToOne);
-        return renderWith(x, y, z, yaw, pitch, projectionMatrix, width, height);
-    }
-
-    private static boolean renderWith(double x, double y, double z, float yaw, float pitch, Matrix4f projectionMatrix,
-            int width, int height)
-    {
         hasFrame = false;
         VoxyRenderSystem system = IVoxyRenderSystemHolder.getNullable();
 
@@ -97,13 +77,14 @@ final class VoxyPreviewImpl
             return false;
         }
 
+        // Обе стороны — одним коэффициентом: иначе на широком экране картинка растягивалась
         float shrink = Math.min(1.0F, (float) MAX_TARGET_SIZE / Math.max(width, height));
         int w = Math.max(1, Math.round(width * shrink));
         int h = Math.max(1, Math.round(height * shrink));
 
         if (target == null)
         {
-            target = new TextureTarget("Material HUD selection preview (Voxy)", w, h, GpuFormat.RGBA8_UNORM, GpuFormat.D32_FLOAT);
+            target = new TextureTarget("Material HUD selection preview (Voxy)", w, h, true);
         }
         else if (target.width != w || target.height != h)
         {
@@ -111,9 +92,12 @@ final class VoxyPreviewImpl
         }
 
         RenderTarget out = target;
-        RenderSystem.getDevice().createCommandEncoder().clearColorAndDepthTextures(out.getColorTexture(), CLEAR_COLOR,
+        RenderSystem.getDevice().createCommandEncoder().clearColorAndDepthTextures(out.getColorTexture(), CLEAR_ARGB,
                 out.getDepthTexture(), RenderProperties.getRenderProperties().clearDepth());
 
+        Projection projection = new Projection();
+        projection.setupPerspective(NEAR_PLANE, FAR_PLANE, fov, w, h);
+        Matrix4f projectionMatrix = projection.getMatrix(new Matrix4f());
         Quaternionf rotation = new Quaternionf().rotationYXZ((float) Math.PI - (float) Math.toRadians(yaw), -(float) Math.toRadians(pitch), 0.0F);
         Matrix4f modelView = new Matrix4f().rotation(rotation.conjugate(new Quaternionf()));
 
@@ -131,7 +115,7 @@ final class VoxyPreviewImpl
             return false;
         }
 
-        system.renderOpaque(viewport, ((GlTextureView) out.getDepthTextureView()).glId(), ((GlTextureView) out.getColorTextureView()).glId());
+        system.renderOpaque(viewport, ((GlTextureView) out.getDepthTextureView()).texture().glId(), ((GlTextureView) out.getColorTextureView()).texture().glId());
 
         VIEW_PROJECTION.set(projectionMatrix).mul(modelView);
         INVERSE.set(VIEW_PROJECTION).invert();
@@ -274,7 +258,7 @@ final class VoxyPreviewImpl
                 return false;
             }
 
-            String name = device.getDeviceInfo().backendName();
+            String name = device.getBackendName();
             known = name != null && name.toLowerCase(Locale.ROOT).contains("opengl");
             openGl = known;
         }

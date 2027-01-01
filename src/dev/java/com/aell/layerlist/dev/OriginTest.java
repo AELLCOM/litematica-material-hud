@@ -199,7 +199,7 @@ public final class OriginTest implements CovJob
         this.add("простое выделение образца, своя точка далеко", 5_000L, mc -> this.select("origin-a", FAR));
         this.add("открыть «Выделение»", 10_000L, mc ->
         {
-            if (! (mc.gui.screen() instanceof GuiSchematics))
+            if (! (mc.screen instanceof GuiSchematics))
             {
                 GuiSchematics.openSelection(null);
                 return false;
@@ -228,7 +228,7 @@ public final class OriginTest implements CovJob
         this.pause(2000L);
         this.add("карточка в игре с заметкой «далеко»", 5_000L, mc ->
         {
-            this.check("экран закрыт, карточка в игре включена", mc.gui.screen() == null && SelectionHud.active());
+            this.check("экран закрыт, карточка в игре включена", mc.screen == null && SelectionHud.active());
             this.shot(mc, "hud-far");
             return true;
         });
@@ -236,11 +236,11 @@ public final class OriginTest implements CovJob
         this.add("Esc → снова «Выделение»", 5_000L, mc ->
         {
             KeyEvent esc = new KeyEvent(InputConstants.KEY_ESCAPE, 0x1B, 0);
-            mc.keyboardHandler.keyPress(mc.getWindow().handle(), InputConstants.PRESS, esc);
-            mc.keyboardHandler.keyPress(mc.getWindow().handle(), InputConstants.RELEASE, esc);
+            DevInput.keyPress(mc.keyboardHandler, mc.getWindow().handle(), InputConstants.PRESS, esc);
+            DevInput.keyPress(mc.keyboardHandler, mc.getWindow().handle(), InputConstants.RELEASE, esc);
             return true;
         });
-        this.add("экран «Выделение» вернулся", 8_000L, mc -> mc.gui.screen() instanceof GuiSchematics && ! SelectionHud.active());
+        this.add("экран «Выделение» вернулся", 8_000L, mc -> mc.screen instanceof GuiSchematics && ! SelectionHud.active());
         this.pause(1500L);
 
         // «Прицел» точки привязки: без своей точки — выключен
@@ -415,7 +415,7 @@ public final class OriginTest implements CovJob
             selection.setExplicitOrigin(null);
             selection.setOriginSelected(false);
             Nav.clear();
-            mc.gui.setScreen(null);
+            mc.setScreen(null);
             KData.recreate(this.realDir);
             Files.deleteIfExists(this.realDir);
             return true;
@@ -552,7 +552,7 @@ public final class OriginTest implements CovJob
 
     private GuiSchematics gui(Minecraft mc)
     {
-        if (mc.gui.screen() instanceof GuiSchematics gui)
+        if (mc.screen instanceof GuiSchematics gui)
         {
             return gui;
         }
@@ -911,7 +911,7 @@ public final class OriginTest implements CovJob
         String file = String.format(Locale.ROOT, "origin-%02d-%s.png", ++this.shotNo, name);
         Path path = this.shots.resolve(file);
 
-        Screenshot.takeScreenshot(mc.gameRenderer.mainRenderTarget(), image ->
+        Screenshot.takeScreenshot(mc.getMainRenderTarget(), image ->
         {
             try (NativeImage owned = image)
             {

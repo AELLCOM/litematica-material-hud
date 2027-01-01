@@ -105,7 +105,7 @@ public final class BarrelSizeTest implements CovJob
                 click(mc, BIG_BARREL);
             }
             case 1 -> open(mc, c -> sixRows(c, "Barrel"), bigContents("minecraft:moss_block", 12, "minecraft:stone", 5));
-            case 2 -> Screenshot.grab(mc, false);
+            case 2 -> Screenshot.grab(mc.gameDirectory, mc.getMainRenderTarget(), message -> {});
             case 3 ->
             {
                 mc.player.closeContainer();

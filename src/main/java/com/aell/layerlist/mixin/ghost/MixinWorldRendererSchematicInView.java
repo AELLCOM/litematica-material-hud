@@ -5,7 +5,7 @@ import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
 import fi.dy.masa.litematica.render.schematic.WorldRendererSchematic;
-import fi.dy.masa.malilib.util.position.LayerRange;
+import fi.dy.masa.malilib.util.LayerRange;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.minecraft.client.renderer.culling.Frustum;
@@ -21,7 +21,7 @@ import org.spongepowered.asm.mixin.injection.At;
 public abstract class MixinWorldRendererSchematicInView
 {
     @WrapOperation(method = "prepareBlockEntities", at = @At(value = "INVOKE",
-            target = "Lfi/dy/masa/malilib/util/position/LayerRange;isPositionWithinRange(III)Z", ordinal = 0), require = 0)
+            target = "Lfi/dy/masa/malilib/util/LayerRange;isPositionWithinRange(III)Z", ordinal = 0), require = 0)
     private boolean layerlist$inView(LayerRange range, int x, int y, int z, Operation<Boolean> original,
             @Local(argsOnly = true) Frustum frustum)
     {

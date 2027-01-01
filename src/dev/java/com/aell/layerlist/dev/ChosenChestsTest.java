@@ -18,6 +18,7 @@ import net.fabricmc.api.Environment;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonInfo;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -28,16 +29,13 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
-import org.lwjgl.sdl.SDLEvents;
-import org.lwjgl.sdl.SDLVideo;
-import org.lwjgl.sdl.SDL_Event;
 
 /**
  * Режим {@code chosen}: «Только выбранные сундуки», клавиша «Выбрать сундуки» и эндер-сундук в счёт (29.10.2026).
  *
  * <p>Губки (их нет в других стендах) в пяти хранилищах: A — свой сундук (5), B — «сундук друга» (7), C — бочка, которую
  * не открывали (3), D — двойной сундук (11, кликаем по второй половине), E — эндер-сундук (13 + 4 в шалкере). Проверки:
- * эндер-сундук пишется одной записью на игрока с содержимым шалкера; клавиша (настоящим событием SDL) включает режим;
+ * эндер-сундук пишется одной записью на игрока с содержимым шалкера; клавиша (событием клавиатуры через обработчик игры, DevInput: SDL в этой версии нет) включает режим;
  * настоящий ПКМ мышью по сундуку отмечает его и не открывает, не ставит блок из руки и сам включает «Только выбранные»;
  * двойной сундук отмечается по канонической половине; счёт «В сундуках» — только выбранные плюс эндер-сундук; ПКМ по
  * эндер-сундуку выключает и включает его счёт; зажатая ПКМ переключает один раз; выбор переживает перечитывание файла;
@@ -60,8 +58,6 @@ public final class ChosenChestsTest implements CovJob
     private static final BlockPos S = new BlockPos(428, 100, 2);
     private static final BlockPos S2 = new BlockPos(427, 100, 2);
     /** Клавиша K: в стенде больше ни на что не назначена. */
-    private static final int SCANCODE_K = 14;
-    private static final int SCANCODE_MASK = 1 << 30;
 
     private int stage;
     private long nextAt;
@@ -159,7 +155,7 @@ public final class ChosenChestsTest implements CovJob
             case 3 -> { mc.player.closeContainer(); click(mc, E); }
             case 4 ->
             {
-                check("эндер-сундук открылся", mc.gui.screen() instanceof AbstractContainerScreen<?>, "");
+                check("эндер-сундук открылся", mc.screen instanceof AbstractContainerScreen<?>, "");
             }
             case 5 ->
             {
@@ -176,13 +172,13 @@ public final class ChosenChestsTest implements CovJob
                 LayerListConfigs.COUNT_ENDER_CHEST.setBooleanValue(false);
                 check("без эндер-сундука: " + (this.baseline + 23), sponges() == this.baseline + 23, "есть " + sponges());
                 LayerListConfigs.COUNT_ENDER_CHEST.setBooleanValue(true);
-                // Клавиша «Выбрать сундуки» — настоящим событием SDL, отпускание — следующим шагом
-                pushKey(SCANCODE_K, true);
+                // Клавиша «Выбрать сундуки» — событием клавиатуры через KeyboardHandler (DevInput), отпускание — следующим шагом
+                pushKey(true);
                 this.nextAt = Util.getMillis() + 150L;
             }
             case 6 ->
             {
-                pushKey(SCANCODE_K, false);
+                pushKey(false);
                 this.nextAt = Util.getMillis() + 500L;
             }
             case 7 ->
@@ -202,7 +198,7 @@ public final class ChosenChestsTest implements CovJob
             {
                 CovOut.log(TAG + "прицел: " + mc.hitResult);
                 check("ПКМ мышью отметил сундук A", chosen.contains(this.scope, A), chosen.in(this.scope).toString());
-                check("сундук не открылся", mc.gui.screen() == null, String.valueOf(mc.gui.screen()));
+                check("сундук не открылся", mc.screen == null, String.valueOf(mc.screen));
                 check("булыжник из руки не поставлен", mc.level.getBlockState(A.south()).isAir(),
                         mc.level.getBlockState(A.south()).toString());
                 check("первая отметка включила «Только выбранные»", LayerListConfigs.COUNT_CHOSEN_CHESTS.getBooleanValue(), "");
@@ -263,7 +259,7 @@ public final class ChosenChestsTest implements CovJob
             case 16 -> click(mc, B);
             case 17 ->
             {
-                check("вне режима сундук открывается", mc.gui.screen() instanceof AbstractContainerScreen<?>, String.valueOf(mc.gui.screen()));
+                check("вне режима сундук открывается", mc.screen instanceof AbstractContainerScreen<?>, String.valueOf(mc.screen));
                 mc.player.closeContainer();
                 check("невыбранный B в счёт не вошёл: 33", sponges() == 33, "есть " + sponges());
                 checkSearchHighlight(mc, chosen);
@@ -314,7 +310,7 @@ public final class ChosenChestsTest implements CovJob
             case 22 ->
             {
                 check("Easy Place (старый путь): ПКМ мышью отметил B", chosen.contains(this.scope, B), chosen.in(this.scope).toString());
-                check("Easy Place (старый путь): сундук не открылся", mc.gui.screen() == null, String.valueOf(mc.gui.screen()));
+                check("Easy Place (старый путь): сундук не открылся", mc.screen == null, String.valueOf(mc.screen));
                 check("Easy Place (старый путь): булыжник не поставлен", mc.level.getBlockState(B.south()).isAir(), "");
                 fi.dy.masa.litematica.config.Configs.Generic.EASY_PLACE_POST_REWRITE.setBooleanValue(true);
                 rightButton(mc, true);
@@ -328,7 +324,7 @@ public final class ChosenChestsTest implements CovJob
             case 24 ->
             {
                 check("Easy Place (новый путь): ПКМ мышью снял B", ! chosen.contains(this.scope, B), chosen.in(this.scope).toString());
-                check("Easy Place (новый путь): сундук не открылся", mc.gui.screen() == null, String.valueOf(mc.gui.screen()));
+                check("Easy Place (новый путь): сундук не открылся", mc.screen == null, String.valueOf(mc.screen));
                 check("Easy Place (новый путь): булыжник не поставлен", mc.level.getBlockState(B.south()).isAir(), "");
                 fi.dy.masa.litematica.config.Configs.Generic.EASY_PLACE_MODE.setBooleanValue(false);
                 fi.dy.masa.litematica.config.Configs.Generic.EASY_PLACE_POST_REWRITE.setBooleanValue(false);
@@ -347,7 +343,7 @@ public final class ChosenChestsTest implements CovJob
             }
             case 27 ->
             {
-                check("S открыт вне режима", mc.gui.screen() instanceof AbstractContainerScreen<?>, String.valueOf(mc.gui.screen()));
+                check("S открыт вне режима", mc.screen instanceof AbstractContainerScreen<?>, String.valueOf(mc.screen));
                 mc.player.closeContainer();
                 check("с S: 28 + 9 = 37", sponges() == 37, "есть " + sponges());
                 command(server, chest(S2, "chest[facing=south,type=right]", 2));
@@ -373,14 +369,14 @@ public final class ChosenChestsTest implements CovJob
                 LayerListConfigs.PICK_CHESTS.getKeybind().setValueFromString("K");
                 fi.dy.masa.malilib.event.InputEventHandler.getKeybindManager().updateUsedKeys();
                 var screen = com.aell.layerlist.config.GuiConfigs.create(null, null);
-                mc.gui.setScreen(screen);
+                mc.setScreen(screen);
                 SupportTest.moveMouse(mc, 4.0D, mc.getWindow().getGuiScaledHeight() - 4.0D);
                 this.nextAt = Util.getMillis() + 2000L;
             }
             case 31 -> shot(mc, "chosen-settings");
             default ->
             {
-                mc.gui.setScreen(null);
+                mc.setScreen(null);
                 CovOut.log(TAG + "итог: " + (this.failed ? "FAIL" : "OK"));
                 return true;
             }
@@ -473,26 +469,16 @@ public final class ChosenChestsTest implements CovJob
 
     private static void rightButton(Minecraft mc, boolean down)
     {
-        mc.mouseHandler.onButton(mc.getWindow().handle(), new MouseButtonInfo(InputConstants.MOUSE_BUTTON_RIGHT, 0),
+        DevInput.onButton(mc.mouseHandler, mc.getWindow().handle(), new MouseButtonInfo(InputConstants.MOUSE_BUTTON_RIGHT, 0),
                 down ? InputConstants.PRESS : InputConstants.RELEASE);
     }
 
-    private static void pushKey(int scancode, boolean down)
+    /** Клавиша K — через обработчик клавиатуры игры, как её увидел бы malilib (SDL в этой версии игры нет). */
+    private static void pushKey(boolean down)
     {
-        long window = Minecraft.getInstance().getWindow().handle();
-        int windowId = SDLVideo.SDL_GetWindowID(window);
-        SDL_Event event = SDL_Event.calloc();
-
-        try
-        {
-            event.key(key -> key.type(down ? SDLEvents.SDL_EVENT_KEY_DOWN : SDLEvents.SDL_EVENT_KEY_UP)
-                    .windowID(windowId).scancode(scancode).key(scancode | SCANCODE_MASK).down(down).repeat(false));
-            SDLEvents.SDL_PushEvent(event);
-        }
-        finally
-        {
-            event.free();
-        }
+        Minecraft mc = Minecraft.getInstance();
+        DevInput.keyPress(mc.keyboardHandler, mc.getWindow().handle(), down ? InputConstants.PRESS : InputConstants.RELEASE,
+                new KeyEvent(InputConstants.KEY_K, 0, 0));
     }
 
     private static String xyz(BlockPos pos)
@@ -529,7 +515,7 @@ public final class ChosenChestsTest implements CovJob
     private static void shot(Minecraft mc, String name)
     {
         java.nio.file.Path path = FabricLoader.getInstance().getGameDir().resolve("screenshots").resolve(name + ".png");
-        net.minecraft.client.Screenshot.takeScreenshot(mc.gameRenderer.mainRenderTarget(), image ->
+        net.minecraft.client.Screenshot.takeScreenshot(mc.getMainRenderTarget(), image ->
         {
             try (image)
             {

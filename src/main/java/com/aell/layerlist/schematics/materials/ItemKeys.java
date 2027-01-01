@@ -41,8 +41,8 @@ public final class ItemKeys
             key.append("[patterns=").append(String.join(",", parts)).append(']');
         }
 
-        // Обычная ваза — без приписки, как её ни запиши (пустые стороны или «четыре кирпича»); у узорной сторона без
-        // черепка — кирпич. См. ItemData.sherds
+        // Обычная ваза — без приписки; у узорной сторона без черепка — «-», как и до 1.0.48 (до 26.3 игра сама сводит
+        // кирпич к пустой стороне): ключи замен, отключений и Party прежние. См. ItemData.sherds
         List<net.minecraft.world.item.Item> sherds = com.aell.layerlist.easyplace.ItemData.sherds(stack);
 
         if (! com.aell.layerlist.easyplace.ItemData.plainPot(sherds))
@@ -51,7 +51,7 @@ public final class ItemKeys
 
             for (net.minecraft.world.item.Item sherd : sherds)
             {
-                sides.add(BuiltInRegistries.ITEM.getKey(sherd).toString());
+                sides.add(sherd == net.minecraft.world.item.Items.BRICK ? "-" : BuiltInRegistries.ITEM.getKey(sherd).toString());
             }
 
             key.append("[sherds=").append(String.join(",", sides)).append(']');

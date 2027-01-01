@@ -140,9 +140,9 @@ public final class ItemData
                 side(decorations.front()));
     }
 
-    private static net.minecraft.world.item.Item side(java.util.Optional<net.minecraft.world.item.ItemStackTemplate> side)
+    private static net.minecraft.world.item.Item side(java.util.Optional<net.minecraft.world.item.Item> side)
     {
-        return side.map(template -> template.item().value()).orElse(Items.BRICK);
+        return side.orElse(Items.BRICK);
     }
 
     /** Ваза без узора: на всех четырёх сторонах кирпич (или ничего). */

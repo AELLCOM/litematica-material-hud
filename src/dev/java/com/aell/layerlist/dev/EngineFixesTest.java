@@ -234,11 +234,11 @@ public final class EngineFixesTest extends PitStand
                         mc.gameMode.useItemOn(mc.player, InteractionHand.MAIN_HAND, new BlockHitResult(Vec3.atCenterOf(sign), Direction.NORTH, sign, false));
                     }
 
-                    opened[0] |= mc.gui.screen() instanceof AbstractSignEditScreen;
+                    opened[0] |= mc.screen instanceof AbstractSignEditScreen;
 
-                    if (call == 40 && mc.gui.screen() != null)
+                    if (call == 40 && mc.screen != null)
                     {
-                        mc.gui.setScreen(null);
+                        mc.setScreen(null);
                     }
                 }).check((world, o, player) -> opened[0] ? null : "окно таблички не открылось"));
 
@@ -265,6 +265,13 @@ public final class EngineFixesTest extends PitStand
                 .act((mc, o, call) -> {
                     // Взгляд на север, мимо ямок: сначала пол (блок встаёт сверху), потом рычаг. Дальше двух клеток от схемы:
                     // ближе Litematica запрещает ставить сама (placementRestrictionInEffect). Щелчок обязан дойти и до её клавиши
+                    // В настройках стенда кнопка бывает пустой (записаны другой версией игры) — берём обычную
+                    if (call == 1 && fi.dy.masa.litematica.config.Hotkeys.EASY_PLACE_ACTIVATION.getKeybind().getKeys().isEmpty())
+                    {
+                        fi.dy.masa.litematica.config.Hotkeys.EASY_PLACE_ACTIVATION.getKeybind().resetToDefault();
+                        fi.dy.masa.malilib.event.InputEventHandler.getKeybindManager().updateUsedKeys();
+                    }
+
                     held[0] |= call >= 8 && call <= 16 && fi.dy.masa.litematica.config.Hotkeys.EASY_PLACE_ACTIVATION.getKeybind().isKeybindHeld();
 
                     look(mc, call < 30 ? new Vec3(o.getX() + 1.5D, o.getY(), o.getZ() - 2.5D) : new Vec3(o.getX() + 3.5D, o.getY() + 0.2D, o.getZ() - 3.5D));
@@ -299,9 +306,7 @@ public final class EngineFixesTest extends PitStand
     /** Правая кнопка настоящим путём мыши: её видят и игра, и клавиши malilib. */
     private static void right(Minecraft mc, boolean press)
     {
-        // malilib на 26.3 узнаёт о кнопке раньше игры, прямо из событий SDL
-        fi.dy.masa.malilib.hotkeys.KeybindMulti.onKeyInputPre(new net.minecraft.client.input.KeyEvent(InputConstants.MOUSE_BUTTON_RIGHT - 100, 0, 0), press ? 1 : 0);
-        mc.mouseHandler.onButton(mc.getWindow().handle(), new MouseButtonInfo(InputConstants.MOUSE_BUTTON_RIGHT, 0),
+        DevInput.onButton(mc.mouseHandler, mc.getWindow().handle(), new MouseButtonInfo(InputConstants.MOUSE_BUTTON_RIGHT, 0),
                 press ? InputConstants.PRESS : InputConstants.RELEASE);
     }
 }

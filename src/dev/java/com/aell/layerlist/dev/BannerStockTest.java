@@ -169,7 +169,7 @@ public final class BannerStockTest implements CovJob
             case 1 ->
             {
                 // Оба сундука открыть и закрыть — так их запоминает индекс складов
-                if (mc.gui.screen() != null)
+                if (mc.screen != null)
                 {
                     mc.player.closeContainer();
                     ++this.opened;
@@ -241,7 +241,7 @@ public final class BannerStockTest implements CovJob
                 Map<String, MaterialLine> shown = lines(field(pane, "shown"));
                 this.check("вкладка: поиск «флаг» находит обе недостающие строки", shown.size() == 2, describe(shown));
                 shot(mc, "вкладка: поиск флаг");
-                mc.gui.setScreen(null);
+                mc.setScreen(null);
                 // Недостающее — в инвентарь: теперь хватает всего, и таблица должна сказать об этом правду
                 server.execute(() -> {
                     command(server, "item replace entity @a hotbar.0 with minecraft:white_banner[banner_patterns=" + STRIPE + "] 1");
@@ -269,7 +269,7 @@ public final class BannerStockTest implements CovJob
                         empty.equals(net.minecraft.client.resources.language.I18n.get("layerlist.schematics.materials.empty.search.covered", I18nFlag.WORD)),
                         empty);
                 shot(mc, "вкладка: всего хватает");
-                mc.gui.setScreen(null);
+                mc.setScreen(null);
             }
             default ->
             {
@@ -416,7 +416,7 @@ public final class BannerStockTest implements CovJob
 
     private static Object pane(Minecraft mc)
     {
-        return mc.gui.screen() instanceof GuiSchematics gui ? KProbe.fieldNamedType(gui, "MaterialsPane") : null;
+        return mc.screen instanceof GuiSchematics gui ? KProbe.fieldNamedType(gui, "MaterialsPane") : null;
     }
 
     private static Object field(Object owner, String name)
@@ -458,7 +458,7 @@ public final class BannerStockTest implements CovJob
     private static void shot(Minecraft mc, String name)
     {
         CovOut.log("[bannerstock] снимок " + name);
-        Screenshot.grab(mc, false);
+        Screenshot.grab(mc.gameDirectory, mc.getMainRenderTarget(), message -> {});
     }
 
     private static String chest(BlockPos pos, String items)

@@ -27,7 +27,6 @@ import java.util.ArrayList;
 import java.util.List;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
-import net.minecraft.client.gui.Hud;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
@@ -394,11 +393,10 @@ public final class PlacementEditorScreen extends GuiBase
         // только мешают: на время редактора HUD прячется, как по F1, и возвращается в removed(). Каждый показ
         // экрана заново: из «Смотреть на мир» редактор возвращается тем же экземпляром, а HUD к тому времени
         // уже вернули; смена размера окна его не трогает — он и так спрятан
-        Hud hud = this.mc.gui.hud;
-
-        if (! hud.isHidden())
+        // 26.1.2: F1 — это флаг options.hideGui (с 26.2 — Hud.toggle)
+        if (! this.mc.options.hideGui)
         {
-            hud.toggle();
+            this.mc.options.hideGui = true;
             this.hidHud = true;
         }
 
@@ -598,8 +596,8 @@ public final class PlacementEditorScreen extends GuiBase
         {
             // Закрыли мимо «Готово»/«Отмены» (экран сменили снаружи): всё, что игрок успел задать, остаётся —
             // недотащенное применяем, набранное число тоже. Неверное число бросаем: поле в любом случае
-            // выходит из ввода и отпускает ввод текста SDL. После «Отмены» сюда приходим уже с closing —
-            // тогда ничего не применяем, откат сделан
+            // выходит из ввода. После «Отмены» сюда приходим уже с closing — тогда ничего не применяем,
+            // откат сделан
             EditorControls.NumberField field = this.editingField();
 
             if (field != null)
@@ -632,9 +630,9 @@ public final class PlacementEditorScreen extends GuiBase
             {
                 this.hidHud = false;
 
-                if (this.mc.gui.hud.isHidden())
+                if (this.mc.options.hideGui)
                 {
-                    this.mc.gui.hud.toggle();
+                    this.mc.options.hideGui = false;
                 }
             }
 
@@ -896,7 +894,7 @@ public final class PlacementEditorScreen extends GuiBase
         return 1;
     }
 
-    private static fi.dy.masa.malilib.util.position.LayerRange layerRange()
+    private static fi.dy.masa.malilib.util.LayerRange layerRange()
     {
         return fi.dy.masa.litematica.data.DataManager.getRenderLayerRange();
     }
@@ -1837,7 +1835,7 @@ public final class PlacementEditorScreen extends GuiBase
         this.worldParent = Nav.peek();
         PlacementHud.enter(this);
         Nav.clear();
-        this.mc.gui.setScreen(null);
+        this.mc.setScreen(null);
     }
 
     /**

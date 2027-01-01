@@ -3,7 +3,7 @@ package com.aell.layerlist.dev;
 import com.aell.layerlist.ghost.GhostSupport;
 import fi.dy.masa.malilib.interfaces.IRangeChangeListener;
 import fi.dy.masa.malilib.util.LayerMode;
-import fi.dy.masa.malilib.util.position.LayerRange;
+import fi.dy.masa.malilib.util.LayerRange;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap;
@@ -666,9 +666,9 @@ public final class DumpSupportMatrix implements CovJob
         }
 
         // Табличка, поставленная в воздухе, открыла у клиента редактор — закрыть
-        if (mc.gui.screen() != null)
+        if (mc.screen != null)
         {
-            mc.gui.setScreen(null);
+            mc.setScreen(null);
         }
 
         if (this.failure != null)

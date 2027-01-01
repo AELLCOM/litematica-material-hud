@@ -92,7 +92,7 @@ public final class CursorRay
             return new Pose(OrbitCamera.position(), OrbitCamera.forward(), OrbitCamera.up(), OrbitCamera.left());
         }
 
-        Camera camera = Minecraft.getInstance().gameRenderer.mainCamera();
+        Camera camera = Minecraft.getInstance().gameRenderer.getMainCamera();
 
         return new Pose(camera.position(), vec(camera.forwardVector()), vec(camera.upVector()), vec(camera.leftVector()));
     }
@@ -104,7 +104,7 @@ public final class CursorRay
 
     private static double tanHalfFov()
     {
-        return Math.tan(Math.toRadians(Minecraft.getInstance().gameRenderer.mainCamera().getFov() * 0.5));
+        return Math.tan(Math.toRadians(Minecraft.getInstance().gameRenderer.getMainCamera().getFov() * 0.5));
     }
 
     private static double aspect()

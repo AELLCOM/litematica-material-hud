@@ -27,7 +27,6 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.boss.enderdragon.EndCrystal;
 import net.minecraft.world.entity.decoration.ArmorStand;
-import net.minecraft.world.entity.decoration.Cushion;
 import net.minecraft.world.entity.decoration.GlowItemFrame;
 import net.minecraft.world.entity.decoration.ItemFrame;
 import net.minecraft.world.entity.decoration.painting.Painting;
@@ -119,11 +118,6 @@ public final class SchematicEntities
         if (entity instanceof ArmorStand)
         {
             return Kind.ARMOR_STAND;
-        }
-
-        if (entity instanceof Cushion)
-        {
-            return Kind.CUSHION;
         }
 
         if (entity instanceof ItemFrame)
@@ -310,38 +304,6 @@ public final class SchematicEntities
         SPECS.put(infos, specs);
 
         return specs;
-    }
-
-    /**
-     * Клетки схемы, на блоках которых лежит подушка: то же, что ищет сама игра ({@code Cushion.hasAnchorBelow}) —
-     * клетки под низом подушки на глубину в восьмушку, чей контур её касается; только по схеме. Обычно это одна
-     * клетка, и часто та же, где сама подушка: кнопка, плита, ковёр, снег, полублок, люк, котёл, воронка.
-     */
-    public static List<BlockPos> cushionSupports(net.minecraft.world.level.BlockGetter schematic, AABB cushion)
-    {
-        AABB under = new AABB(cushion.minX, cushion.minY - 0.140625D, cushion.minZ,
-                Math.nextDown(cushion.maxX), cushion.minY, Math.nextDown(cushion.maxZ));
-        List<BlockPos> out = new ArrayList<>();
-
-        for (BlockPos pos : BlockPos.betweenClosed(BlockPos.containing(under.minX, under.minY, under.minZ),
-                BlockPos.containing(under.maxX, under.maxY, under.maxZ)))
-        {
-            net.minecraft.world.level.block.state.BlockState wanted = schematic.getBlockState(pos);
-
-            if (wanted.isAir())
-            {
-                continue;
-            }
-
-            net.minecraft.world.phys.shapes.VoxelShape shape = wanted.getShape(schematic, pos);
-
-            if (! shape.isEmpty() && shape.bounds().move(pos).intersects(under))
-            {
-                out.add(pos.immutable());
-            }
-        }
-
-        return out;
     }
 
     /**
@@ -534,17 +496,7 @@ public final class SchematicEntities
                     statuses.set(0, Status.MISMATCH);
                 }
             }
-            case CUSHION ->
-            {
-                Cushion want = (Cushion) reference;
-                Cushion have = (Cushion) real;
-
-                if (want.getColor() != have.getColor()
-                        || Direction.fromYRot(want.getYRot()) != Direction.fromYRot(have.getYRot()))
-                {
-                    statuses.set(0, Status.MISMATCH);
-                }
-            }
+            // 26.2: подушек в игре нет, CUSHION не встречается
             case ITEM_FRAME ->
             {
                 ItemFrame want = (ItemFrame) reference;

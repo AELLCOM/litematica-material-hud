@@ -192,7 +192,7 @@ final class KReview
 
     private static Object screen()
     {
-        return Minecraft.getInstance().gui.screen();
+        return Minecraft.getInstance().screen;
     }
 
     private static String name(@Nullable Object screen)
@@ -202,7 +202,7 @@ final class KReview
 
     private boolean reopen()
     {
-        Minecraft.getInstance().gui.setScreen(null);
+        Minecraft.getInstance().setScreen(null);
         GuiSchematics.open(null);
         return true;
     }
@@ -347,7 +347,7 @@ final class KReview
         int placements = count();
         fields[0].setText("");
         fields[0].setFocused(true);
-        Minecraft.getInstance().keyboardHandler.textInput(Minecraft.getInstance().getWindow().handle(), "4");
+        Minecraft.getInstance().screen.charTyped(new net.minecraft.client.input.CharacterEvent('4'));
         String typed = fields[0].text();
         KTrash.realKey(InputConstants.KEY_DELETE);
         boolean asked = this.layers() != null && this.layers().top() != null;

@@ -146,12 +146,12 @@ public final class BannerCardTest implements CovJob
         {
             case 0 ->
             {
-                mc.gui.setScreen(new InventoryScreen(mc.player));
+                mc.setScreen(new InventoryScreen(mc.player));
                 SupportTest.moveMouse(mc, 4.0D, 4.0D);
             }
             case 1 ->
             {
-                this.check("окно инвентаря открыто, карточки нет", mc.gui.screen() instanceof InventoryScreen
+                this.check("окно инвентаря открыто, карточки нет", mc.screen instanceof InventoryScreen
                         && BannerCard.bounds() == null, BannerCard.state());
                 this.hover(mc, 0);
             }
@@ -159,7 +159,7 @@ public final class BannerCardTest implements CovJob
             {
                 // Слово владельца 24.11: в инвентаре карточка только с зажатым Shift
                 this.check("курсор на узорном флаге без Shift — карточки нет, подсказка обычная", BannerCard.bounds() == null
-                        && ! BannerCard.hidesTooltip(mc.gui.screen()), BannerCard.state());
+                        && ! BannerCard.hidesTooltip(mc.screen), BannerCard.state());
                 this.shot(mc, "0 без Shift — обычная подсказка");
                 this.then(() -> BannerCard.TestHooks.shift(true), 900L);
             }
@@ -168,7 +168,7 @@ public final class BannerCardTest implements CovJob
                 // Флаг с тремя узорами: основа, три красителя, два предмета-узора, станок = 7 строк → 2 страницы + 3 шага
                 this.check("курсор на узорном флаге — карточка открыта на «Что нужно»", "страница 1/5".equals(BannerCard.state()),
                         BannerCard.state());
-                this.check("подсказку предмета карточка заменяет", BannerCard.hidesTooltip(mc.gui.screen()), "");
+                this.check("подсказку предмета карточка заменяет", BannerCard.hidesTooltip(mc.screen), "");
                 int[] box = BannerCard.bounds();
                 double[] slot = this.slotCenter(mc, 0);
                 this.check("карточка вплотную к ячейке и целиком на экране", box != null && slot != null
@@ -217,7 +217,7 @@ public final class BannerCardTest implements CovJob
                 this.check("щелчок по узору — «Как получить» с рецептом верстака",
                         BannerCard.state().contains("как получить: CRAFT"), BannerCard.state());
                 this.check("щелчок достался карточке: предмет на курсор не взят",
-                        mc.gui.screen() instanceof AbstractContainerScreen<?> screen && screen.getMenu().getCarried().isEmpty(), "");
+                        mc.screen instanceof AbstractContainerScreen<?> screen && screen.getMenu().getCarried().isEmpty(), "");
                 this.shot(mc, "3 как получить — рецепт");
                 this.then(() ->
                 {
@@ -314,7 +314,7 @@ public final class BannerCardTest implements CovJob
             case 18 ->
             {
                 this.check("простой флаг без узоров — карточки нет, подсказка обычная", BannerCard.bounds() == null
-                        && ! BannerCard.hidesTooltip(mc.gui.screen()), BannerCard.state());
+                        && ! BannerCard.hidesTooltip(mc.screen), BannerCard.state());
                 this.shot(mc, "8 простой флаг — обычная подсказка");
                 this.then(() ->
                 {
@@ -328,15 +328,15 @@ public final class BannerCardTest implements CovJob
                 this.check("настройка выключена — карточки нет и у узорного флага", BannerCard.bounds() == null, BannerCard.state());
                 LayerListConfigs.BANNER_CARD.setBooleanValue(true);
                 // Сундук: закрываем инвентарь и открываем его настоящим нажатием на блок
-                mc.gui.setScreen(null);
+                mc.setScreen(null);
                 this.then(() -> mc.gameMode.useItemOn(mc.player, net.minecraft.world.InteractionHand.MAIN_HAND,
                         new net.minecraft.world.phys.BlockHitResult(net.minecraft.world.phys.Vec3.atCenterOf(this.chest).add(0, 0, 0.5),
                                 net.minecraft.core.Direction.SOUTH, this.chest, false)), 2500L);
             }
             case 21 ->
             {
-                this.check("окно сундука открыто", mc.gui.screen() instanceof AbstractContainerScreen<?>
-                        && ! (mc.gui.screen() instanceof InventoryScreen), String.valueOf(mc.gui.screen()));
+                this.check("окно сундука открыто", mc.screen instanceof AbstractContainerScreen<?>
+                        && ! (mc.screen instanceof InventoryScreen), String.valueOf(mc.screen));
                 double[] at = this.chestSlotCenter(mc, 13);
                 this.check("ячейка сундука с флагом найдена", at != null, "");
 
@@ -348,14 +348,14 @@ public final class BannerCardTest implements CovJob
             case 22 ->
             {
                 this.check("в сундуке карточка открывается так же", "страница 1/5".equals(BannerCard.state()), BannerCard.state());
-                this.check("в сундуке подсказку предмета карточка заменяет", BannerCard.hidesTooltip(mc.gui.screen()), "");
+                this.check("в сундуке подсказку предмета карточка заменяет", BannerCard.hidesTooltip(mc.screen), "");
                 double[] at = this.chestSlotCenter(mc, 13);
 
-                if (at != null && mc.gui.screen() != null)
+                if (at != null && mc.screen != null)
                 {
-                    mc.gui.screen().mouseScrolled(at[0], at[1], 0.0D, -1.0D);
-                    mc.gui.screen().mouseScrolled(at[0], at[1], 0.0D, -1.0D);
-                    mc.gui.screen().mouseScrolled(at[0], at[1], 0.0D, -1.0D);
+                    mc.screen.mouseScrolled(at[0], at[1], 0.0D, -1.0D);
+                    mc.screen.mouseScrolled(at[0], at[1], 0.0D, -1.0D);
+                    mc.screen.mouseScrolled(at[0], at[1], 0.0D, -1.0D);
                 }
             }
             case 23 ->
@@ -387,7 +387,7 @@ public final class BannerCardTest implements CovJob
             case 25 ->
             {
                 this.check("пока Shift не отпущен, карточка не возвращается и у флага", BannerCard.bounds() == null
-                        && ! BannerCard.hidesTooltip(mc.gui.screen()), BannerCard.state());
+                        && ! BannerCard.hidesTooltip(mc.screen), BannerCard.state());
                 BannerCard.TestHooks.shift(false);
             }
             case 26 ->
@@ -402,10 +402,10 @@ public final class BannerCardTest implements CovJob
                 BannerCard.TestHooks.shift(false);
             }
             case 28 -> this.check("Shift отпущен — карточка закрыта сразу", BannerCard.bounds() == null
-                    && ! BannerCard.hidesTooltip(mc.gui.screen()), BannerCard.state());
+                    && ! BannerCard.hidesTooltip(mc.screen), BannerCard.state());
             default ->
             {
-                mc.gui.setScreen(null);
+                mc.setScreen(null);
                 CovOut.log("[bannercard] итог: " + (this.failed ? "FAIL" : "OK"));
                 return true;
             }
@@ -536,7 +536,7 @@ public final class BannerCardTest implements CovJob
     /** Середина ячейки инвентаря игрока в координатах GUI. */
     private double[] slotCenter(Minecraft mc, int inventorySlot)
     {
-        if (! (mc.gui.screen() instanceof AbstractContainerScreen<?> screen))
+        if (! (mc.screen instanceof AbstractContainerScreen<?> screen))
         {
             return null;
         }
@@ -557,7 +557,7 @@ public final class BannerCardTest implements CovJob
     /** Середина ячейки открытого сундука (не инвентаря игрока) в координатах GUI. */
     private double[] chestSlotCenter(Minecraft mc, int containerSlot)
     {
-        if (! (mc.gui.screen() instanceof AbstractContainerScreen<?> screen))
+        if (! (mc.screen instanceof AbstractContainerScreen<?> screen))
         {
             return null;
         }
@@ -590,17 +590,17 @@ public final class BannerCardTest implements CovJob
     {
         double[] at = this.slotCenter(mc, inventorySlot);
 
-        if (at != null && mc.gui.screen() != null)
+        if (at != null && mc.screen != null)
         {
-            mc.gui.screen().mouseScrolled(at[0], at[1], 0.0D, amount);
+            mc.screen.mouseScrolled(at[0], at[1], 0.0D, amount);
         }
     }
 
     private void key(Minecraft mc, int key)
     {
-        if (mc.gui.screen() != null)
+        if (mc.screen != null)
         {
-            mc.gui.screen().keyPressed(new KeyEvent(key, 0, 0));
+            mc.screen.keyPressed(new KeyEvent(key, 0, 0));
         }
     }
 
@@ -613,7 +613,7 @@ public final class BannerCardTest implements CovJob
     private void shot(Minecraft mc, String name)
     {
         CovOut.log("[bannercard] снимок " + name);
-        Screenshot.grab(mc, false);
+        Screenshot.grab(mc.gameDirectory, mc.getMainRenderTarget(), message -> {});
     }
 
     private void check(String what, boolean ok, String detail)

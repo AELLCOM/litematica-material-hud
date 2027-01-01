@@ -232,7 +232,7 @@ public final class SnowTest implements CovJob
     private static void shot(Minecraft mc, String name)
     {
         CovOut.log("[snow] снимок " + name);
-        Screenshot.grab(mc, false);
+        Screenshot.grab(mc.gameDirectory, mc.getMainRenderTarget(), message -> {});
     }
 
     private void check(String what, boolean ok, String detail)

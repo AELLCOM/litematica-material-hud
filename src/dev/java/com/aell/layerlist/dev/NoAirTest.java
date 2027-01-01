@@ -293,7 +293,7 @@ public final class NoAirTest implements CovJob
 
                 if (c.name().contains("сундук"))
                 {
-                    this.check("вкл.: экран сундука не открылся", mc.gui.screen() == null, String.valueOf(mc.gui.screen()));
+                    this.check("вкл.: экран сундука не открылся", mc.screen == null, String.valueOf(mc.screen));
                 }
 
                 this.totalAir += this.airClicks;
@@ -319,7 +319,7 @@ public final class NoAirTest implements CovJob
                     {
                         LayerListConfigs.EP_DEBUG.setBooleanValue(false);
                         epfOption("EP_DEBUG", false);
-                        mc.gui.hud.getChat().clearMessages(false);
+                        mc.gui.getChat().clearMessages(false);
                         server.execute(() -> command(server, String.format(Locale.ROOT, "tp @a %.2f %.2f %.2f 0 40",
                                 floating.getX() + 0.5D, floating.getY() + 1.0D, floating.getZ() - 1.0D)));
                         this.deadline = now + 2200L;
@@ -358,7 +358,7 @@ public final class NoAirTest implements CovJob
                     case 3 ->
                     {
                         this.lookAt(mc, Vec3.atCenterOf(TARGET.offset(45, 2, 2)));
-                        mc.gui.hud.getChat().clearMessages(false);
+                        mc.gui.getChat().clearMessages(false);
                         this.nextAt = now + 800L;
                     }
                     default ->
@@ -554,7 +554,7 @@ public final class NoAirTest implements CovJob
     private static void shot(Minecraft mc, String name)
     {
         CovOut.log("[noair] снимок " + name);
-        Screenshot.grab(mc, false);
+        Screenshot.grab(mc.gameDirectory, mc.getMainRenderTarget(), message -> {});
     }
 
     private void check(String what, boolean ok, String detail)

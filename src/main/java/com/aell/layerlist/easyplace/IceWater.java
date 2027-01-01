@@ -9,7 +9,7 @@ import fi.dy.masa.litematica.util.RayTraceUtils;
 import fi.dy.masa.litematica.util.WorldUtils;
 import fi.dy.masa.litematica.world.SchematicWorldHandler;
 import fi.dy.masa.litematica.world.WorldSchematic;
-import fi.dy.masa.malilib.util.position.LayerRange;
+import fi.dy.masa.malilib.util.LayerRange;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.HashMap;
@@ -23,7 +23,6 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.EnchantmentTags;
 import net.minecraft.util.Util;
 import net.minecraft.world.InteractionHand;
@@ -32,7 +31,6 @@ import net.minecraft.world.attribute.EnvironmentAttributes;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraft.world.item.component.SwingAnimation;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LiquidBlock;
@@ -468,7 +466,7 @@ public final class IceWater
     /** Над этим блоком сломанный лёд становится водой. */
     private static boolean meltsOn(BlockState below)
     {
-        return below.is(BlockTags.ICE_MELTS_WHEN_DESTROYED_ABOVE) || below.liquid();
+        return below.blocksMotion() || below.liquid();
     }
 
     private static boolean melts(ClientLevel level, BlockPos pos)
@@ -788,7 +786,7 @@ public final class IceWater
 
             if (Configs.Generic.EASY_PLACE_SWING_HAND.getBooleanValue())
             {
-                player.swing(hand, SwingAnimation.DEFAULT, true);
+                player.swing(hand);
             }
         }
 
@@ -963,7 +961,7 @@ public final class IceWater
     /** Игрок занят своим: открыл экран, бьёт сам, ест или натягивает лук. */
     private static boolean paused(Minecraft mc, LocalPlayer player)
     {
-        return mc.gui.screen() != null || mc.options.keyAttack.isDown() || player.isUsingItem();
+        return mc.screen != null || mc.options.keyAttack.isDown() || player.isUsingItem();
     }
 
     /** Этим предметом лёд станет водой, а сам предмет не сломается. */

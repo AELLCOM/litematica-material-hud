@@ -16,27 +16,24 @@ import java.util.function.Function;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.fabricmc.fabric.api.client.renderer.v1.mesh.Mesh;
-import net.fabricmc.fabric.api.client.rendering.v1.SubmitRenderPhase;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.model.Model;
+import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.renderer.OrderedSubmitNodeCollector;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.block.MovingBlockRenderState;
+import net.minecraft.client.renderer.block.dispatch.BlockStateModel;
 import net.minecraft.client.renderer.block.dispatch.BlockStateModelPart;
 import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
 import net.minecraft.client.renderer.entity.state.EntityRenderState;
 import net.minecraft.client.renderer.feature.ItemFeatureRenderer;
 import net.minecraft.client.renderer.feature.ModelFeatureRenderer;
-import net.minecraft.client.renderer.feature.submit.SubmitNode;
-import net.minecraft.client.renderer.gizmos.DrawableGizmoPrimitives;
 import net.minecraft.client.renderer.item.ItemStackRenderState;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
-import net.minecraft.client.renderer.state.level.QuadParticleRenderState;
-import net.minecraft.client.renderer.texture.UvMapping;
+import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.client.resources.model.geometry.BakedQuad;
-import net.minecraft.client.resources.model.geometry.ItemQuads;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
@@ -44,7 +41,6 @@ import net.minecraft.util.ARGB;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.phys.Vec3;
-import net.minecraft.world.phys.shapes.VoxelShape;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
 
@@ -266,9 +262,9 @@ public final class GhostSubmits
 
         @Override
         public void submitNameTag(PoseStack pose, Vec3 offset, int y, Component name, boolean seeThrough, int light,
-                CameraRenderState camera)
+                double distance, CameraRenderState camera)
         {
-            this.out.submitNameTag(pose, offset, y, name, seeThrough, light, camera);
+            this.out.submitNameTag(pose, offset, y, name, seeThrough, light, distance, camera);
         }
 
         @Override
@@ -276,13 +272,6 @@ public final class GhostSubmits
                 Font.DisplayMode mode, int light, int color, int background, int outline)
         {
             this.out.submitText(pose, x, y, text, shadow, mode, light, color, background, outline);
-        }
-
-        @Override
-        public void submitTextBackground(PoseStack pose, float x0, float y0, float x1, float y1, int color,
-                Font.DisplayMode mode, int light)
-        {
-            this.out.submitTextBackground(pose, x0, y0, x1, y1, color, mode, light);
         }
 
         @Override
@@ -299,7 +288,8 @@ public final class GhostSubmits
 
         @Override
         public <S> void submitModel(Model<? super S> model, S state, PoseStack pose, RenderType type, int light,
-                int overlay, int tint, UvMapping uv, int outline)
+                int overlay, int tint, @Nullable TextureAtlasSprite sprite, int outline,
+                ModelFeatureRenderer.CrumblingOverlay crumbling)
         {
             // Блеск зачарования отдельным слоем (отделанная броня, щит с узором) — аддитивный; полупрозрачный двойник
             // залил бы броню его непрозрачной картинкой. У голограммы блеска нет, как и у предметов
@@ -308,20 +298,23 @@ public final class GhostSubmits
                 return;
             }
 
-            this.out.submitModel(model, state, pose, translucent(type), light, overlay, withAlpha(tint, this.alpha), uv, outline);
+            this.out.submitModel(model, state, pose, translucent(type), light, overlay, withAlpha(tint, this.alpha), sprite,
+                    outline, crumbling);
         }
 
         @Override
-        public <S> void submitCrumblingOverlay(Model<? super S> model, S state, PoseStack pose, RenderType type,
-                int light, int overlay, int tint, ModelFeatureRenderer.CrumblingOverlay crumbling)
+        public void submitModelPart(ModelPart part, PoseStack pose, RenderType type, int light, int overlay,
+                @Nullable TextureAtlasSprite sprite, boolean sheeted, boolean foil, int tint,
+                ModelFeatureRenderer.@Nullable CrumblingOverlay crumbling, int outline)
         {
-            this.out.submitCrumblingOverlay(model, state, pose, type, light, overlay, tint, crumbling);
+            this.out.submitModelPart(part, pose, translucent(type), light, overlay, sprite, sheeted, foil,
+                    withAlpha(tint, this.alpha), crumbling, outline);
         }
 
         @Override
-        public void submitMovingBlock(PoseStack pose, MovingBlockRenderState state, int light)
+        public void submitMovingBlock(PoseStack pose, MovingBlockRenderState state)
         {
-            this.out.submitMovingBlock(pose, state, light);
+            this.out.submitMovingBlock(pose, state);
         }
 
         @Override
@@ -345,23 +338,16 @@ public final class GhostSubmits
         }
 
         @Override
-        public void submitBreakingBlockModel(PoseStack pose, List<BlockStateModelPart> parts, int progress, boolean flag)
+        public void submitBreakingBlockModel(PoseStack pose, BlockStateModel model, long seed, int progress)
         {
-            this.out.submitBreakingBlockModel(pose, parts, progress, flag);
-        }
-
-        @Override
-        public void submitShapeOutline(PoseStack pose, VoxelShape shape, RenderType type, int color, float width,
-                boolean seeThrough)
-        {
-            this.out.submitShapeOutline(pose, shape, type, color, width, seeThrough);
+            this.out.submitBreakingBlockModel(pose, model, seed, progress);
         }
 
         @Override
         public void submitItem(PoseStack pose, ItemDisplayContext context, int light, int overlay, int outline,
-                int[] tints, ItemQuads quads, ItemStackRenderState.FoilType foil)
+                int[] tints, List<BakedQuad> quads, ItemStackRenderState.FoilType foil)
         {
-            submitQuads(this.out, pose, quads.all(), tints, light, overlay, this.alpha);
+            submitQuads(this.out, pose, quads, tints, light, overlay, this.alpha);
         }
 
         @Override
@@ -382,21 +368,9 @@ public final class GhostSubmits
         }
 
         @Override
-        public void submitQuadParticleGroup(QuadParticleRenderState particles)
+        public void submitParticleGroup(SubmitNodeCollector.ParticleGroupRenderer particles)
         {
-            this.out.submitQuadParticleGroup(particles);
-        }
-
-        @Override
-        public void submitGizmoPrimitives(DrawableGizmoPrimitives.Group group, CameraRenderState camera, boolean flag)
-        {
-            this.out.submitGizmoPrimitives(group, camera, flag);
-        }
-
-        @Override
-        public <T extends SubmitNode> void submitCustom(SubmitRenderPhase<T> phase, T node)
-        {
-            this.out.submitCustom(phase, node);
+            this.out.submitParticleGroup(particles);
         }
     }
 
@@ -469,13 +443,6 @@ public final class GhostSubmits
         public VertexConsumer setUv2(int u, int v)
         {
             this.out.setUv2(u, v);
-            return this;
-        }
-
-        @Override
-        public VertexConsumer setUv3(float u, float v)
-        {
-            this.out.setUv3(u, v);
             return this;
         }
 

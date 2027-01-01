@@ -142,7 +142,7 @@ public final class PreviewCapture
 
         registered = true;
 
-        PictureInPictureRendererRegistry.register(context -> new CaptureRenderer());
+        PictureInPictureRendererRegistry.register(context -> new CaptureRenderer(context.bufferSource()));
         // В мире без экрана; элемент ничего не рисует
         HudElementRegistry.addLast(HUD_HOOK, (graphics, deltaTracker) -> requestFrame());
         // Любой экран — в том числе «Схемы» с окном выгрузки поверх
@@ -400,7 +400,7 @@ public final class PreviewCapture
             return;
         }
 
-        GuiRenderState frame = Minecraft.getInstance().gameRenderer.gameRenderState().guiRenderState;
+        GuiRenderState frame = Minecraft.getInstance().gameRenderer.getGameRenderState().guiRenderState;
         boolean[] present = {false};
         frame.forEachPictureInPicture(state -> present[0] |= state == CaptureRenderer.Pass.INSTANCE);
 

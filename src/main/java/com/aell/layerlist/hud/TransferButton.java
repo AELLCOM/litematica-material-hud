@@ -406,7 +406,7 @@ public final class TransferButton
         // Включили в открытом сундуке — пусть сразу и заберёт
         autoSeen = null;
         autoWait = 0;
-        Minecraft.getInstance().gui.hud.setOverlayMessage(Chat.paint(Component.translatable(on
+        Minecraft.getInstance().gui.setOverlayMessage(Chat.paint(Component.translatable(on
                 ? "layerlist.message.transfer_auto_on" : "layerlist.message.transfer_auto_off"),
                 on ? Chat.OK : Chat.DIM), false);
     }
@@ -781,7 +781,7 @@ public final class TransferButton
     /** Автоперенос: открылось хранилище, сервер прислал содержимое, панель с кнопкой на экране. */
     private static void autoTick(Minecraft mc)
     {
-        Screen screen = mc.gui.screen();
+        Screen screen = mc.screen;
 
         if (screen == null)
         {
@@ -858,7 +858,7 @@ public final class TransferButton
 
         LocalPlayer player = mc.player;
 
-        if (player == null || mc.gameMode == null || mc.gui.screen() != current.screen
+        if (player == null || mc.gameMode == null || mc.screen != current.screen
                 || current.screen.getMenu().containerId != current.containerId)
         {
             finish(current, true);
@@ -1439,7 +1439,7 @@ public final class TransferButton
         }
 
         // Окно просили закрыть во время переноса — закрываем теперь, когда счёт сведён
-        if (done.closing >= 0 && mc.gui.screen() == done.screen
+        if (done.closing >= 0 && mc.screen == done.screen
                 && mc.player.containerMenu.containerId == done.containerId)
         {
             returnCursor(done, mc, mc.player);
@@ -1528,7 +1528,7 @@ public final class TransferButton
         // Автоперенос забрал своё, а нужного в хранилище больше нет — выйти из него (опция, по умолчанию выкл.).
         // Хранилище, где для списка ничего не было, сюда не доходит (итог пустой) — его можно спокойно открыть и положить
         if (done.auto && ! aborted && ! done.full && done.closing < 0 && LayerListConfigs.HUD_TRANSFER_AUTO_CLOSE.getBooleanValue()
-                && mc.gui.screen() == done.screen && mc.player.containerMenu.containerId == done.containerId
+                && mc.screen == done.screen && mc.player.containerMenu.containerId == done.containerId
                 && done.screen.getMenu().getCarried().isEmpty() && plan(done.screen, null).isEmpty())
         {
             LOGGER.info("[layerlist] перенос: нужного в хранилище больше нет — закрываю");
@@ -1571,7 +1571,7 @@ public final class TransferButton
             shown = Chat.paint(shown, color);
         }
 
-        mc.gui.hud.setOverlayMessage(shown, false);
+        mc.gui.setOverlayMessage(shown, false);
         Chat.send(shown);
     }
 }

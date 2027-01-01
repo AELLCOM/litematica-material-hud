@@ -76,7 +76,7 @@ public class InputHandler implements IKeybindProvider, IHotkeyCallback
         var message = enabled ? Chat.tr("layerlist.message.hud_on", Chat.OK) : Chat.tr("layerlist.message.hud_off", Chat.DIM);
         Chat.send(message);
         // В открытом инвентаре чат не виден — над хотбаром
-        net.minecraft.client.Minecraft.getInstance().gui.hud.setOverlayMessage(message, false);
+        net.minecraft.client.Minecraft.getInstance().gui.setOverlayMessage(message, false);
     }
 
     /**
@@ -96,7 +96,7 @@ public class InputHandler implements IKeybindProvider, IHotkeyCallback
 
         for (int i = 0; i < keys.size() - 1; ++i)
         {
-            if (! com.mojang.blaze3d.platform.InputConstants.isKeyDown(keys.get(i)))
+            if (! com.mojang.blaze3d.platform.InputConstants.isKeyDown(net.minecraft.client.Minecraft.getInstance().getWindow(), keys.get(i)))
             {
                 return false;
             }
@@ -295,8 +295,30 @@ public class InputHandler implements IKeybindProvider, IHotkeyCallback
             return true;
         }
 
-        // Не «фокус на EditBox»: у книги рецептов фокус на ней самой, а в поиске творческого инвентаря — ни на чём
-        return screen instanceof AbstractContainerScreen<?> && ! screen.isInputCaptured();
+        return screen instanceof AbstractContainerScreen<?> && ! typing(screen);
+    }
+
+    /**
+     * На экране набирают текст. Одного «фокус на EditBox» мало: у книги рецептов фокус на ней самой, а в поиске
+     * творческого инвентаря поле в фокусе, но экран о нём не знает ({@code Screen.isInputCaptured} появился в 26.3).
+     */
+    private static boolean typing(Screen screen)
+    {
+        if (screen.getFocused() instanceof EditBox
+                || screen.getFocused() instanceof net.minecraft.client.gui.screens.recipebook.RecipeBookComponent<?> book && book.isVisible())
+        {
+            return true;
+        }
+
+        for (net.minecraft.client.gui.components.events.GuiEventListener child : screen.children())
+        {
+            if (child instanceof EditBox box && box.isFocused() && box.isVisible())
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public static boolean isContainerScrollActive()

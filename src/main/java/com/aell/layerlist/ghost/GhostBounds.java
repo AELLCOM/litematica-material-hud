@@ -1,7 +1,7 @@
 package com.aell.layerlist.ghost;
 
 import com.aell.layerlist.config.LayerListConfigs;
-import fi.dy.masa.malilib.util.position.IntBoundingBox;
+import fi.dy.masa.malilib.util.IntBoundingBox;
 import java.util.List;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;

@@ -253,7 +253,7 @@ public final class ChestPicker
 
         ++ticks;
 
-        if (active && ticks % HINT_EVERY_TICKS == 0 && Util.getMillis() >= noticeUntil && mc.gui.screen() == null
+        if (active && ticks % HINT_EVERY_TICKS == 0 && Util.getMillis() >= noticeUntil && mc.screen == null
                 && overlayFree(mc))
         {
             showHint(mc);
@@ -314,7 +314,7 @@ public final class ChestPicker
     /** Над хотбаром пусто или там наше же: чужое сообщение (Litematica, Easy Place, другие клавиши) не перебиваем. */
     private static boolean overlayFree(Minecraft mc)
     {
-        com.aell.layerlist.mixin.IMixinHud hud = (com.aell.layerlist.mixin.IMixinHud) mc.gui.hud;
+        com.aell.layerlist.mixin.IMixinHud hud = (com.aell.layerlist.mixin.IMixinHud) mc.gui;
         return hud.layerlist_getOverlayMessageTime() <= 0 || hud.layerlist_getOverlayMessage() == lastShown;
     }
 
@@ -323,14 +323,14 @@ public final class ChestPicker
         String key = LayerListConfigs.PICK_CHESTS.getKeybind().getKeysDisplayString();
         int count = ChosenStorages.getInstance().count(StorageIndex.scope(mc));
         lastShown = Chat.tr("layerlist.message.pick_chests.hint", Chat.MARK, key, count);
-        mc.gui.hud.setOverlayMessage(lastShown, false);
+        mc.gui.setOverlayMessage(lastShown, false);
     }
 
     /** Отклик на щелчок — над хотбаром и в обход «Сообщений в чат»: режим визуальный, чат им не засоряем. */
     private static void notice(Minecraft mc, Component body)
     {
         lastShown = body;
-        mc.gui.hud.setOverlayMessage(body, false);
+        mc.gui.setOverlayMessage(body, false);
         noticeUntil = Util.getMillis() + NOTICE_MS;
     }
 

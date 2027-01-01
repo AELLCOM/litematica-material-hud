@@ -68,14 +68,6 @@ public final class Coverage
     {
         keepAlive = "1".equals(System.getenv("LL_COVERAGE_KEEP"));
 
-        // LL_NO_STRICT=1 — без строгой проверки отрисовки, как у игрока: malilib в dev включает IS_RUNNING_IN_IDE,
-        // а на этой проверке падает сам Iris с шейдерами (CenterDepthSampler). Нужно до загрузки FrontendGpuDevice.
-        if ("1".equals(System.getenv("LL_NO_STRICT")))
-        {
-            net.minecraft.SharedConstants.IS_RUNNING_IN_IDE = false;
-            CovOut.log("[COVERAGE] строгая проверка отрисовки выключена (IS_RUNNING_IN_IDE=false)");
-        }
-
         String modes = System.getenv("LL_COVERAGE");
 
         // LL_UI_VANILLA=0|1|2 — оформление на весь прогон (Aell UI / Vanilla / Vanilla+), для туров по окнам
@@ -158,10 +150,39 @@ public final class Coverage
                 case "q", "storagepot" -> JOBS.add(new StoragePotTest());
                 case "o", "ghostinv" -> JOBS.add(new GhostInvTest());
                 case "u", "support" -> JOBS.add(new SupportTest());
+                case "transferclose" -> JOBS.add(new TransferCloseTest());
+                case "nestedsearch" -> JOBS.add(new NestedSearchTest());
+                case "stockhud" -> JOBS.add(new StockHudTest());
+                case "havecolor" -> JOBS.add(new HaveColorTest());
+                case "issues" -> JOBS.add(new IssuesTest());
+                case "countformat" -> JOBS.add(new CountFormatTest());
+                case "escguard" -> JOBS.add(new EscGuardTest());
+                case "snow" -> JOBS.add(new SnowTest());
+                case "noair" -> JOBS.add(new NoAirTest());
+                case "icewater" -> JOBS.add(new IceWaterTest());
+                case "epfix" -> JOBS.add(new EngineFixesTest());
+                case "ghostmesh" -> JOBS.add(new GhostMeshTest());
+                case "bannertake" -> JOBS.add(new BannerTakeTest());
+                case "mobs" -> JOBS.add(new MobsTest());
+                case "portals" -> JOBS.add(new PortalsTest());
+                case "hotbarlock" -> JOBS.add(new HotbarLockTest());
+                case "supportlist" -> JOBS.add(new SupportListTest());
+                case "statuepose" -> JOBS.add(new StatuePoseTest());
+                case "bannerstock" -> JOBS.add(new BannerStockTest());
+                case "transferbox" -> JOBS.add(new TransferBoxTest());
+                case "barrel54" -> JOBS.add(new BarrelSizeTest());
+                case "selworld" -> JOBS.add(new SelWorldTest());
+                case "selperf" -> JOBS.add(new SelPerfTest());
+                case "cushionstack" -> JOBS.add(new CushionStackTest());
+                case "selslice" -> JOBS.add(new SelSliceTest());
+                case "endghost" -> JOBS.add(new EndPortalGhostTest());
+                case "fixes" -> JOBS.add(new FixesTest());
+                case "verifyfix" -> JOBS.add(new VerifyFixTest());
                 case "listsupport" -> JOBS.add(new ListSupportTest());
                 case "listcache" -> JOBS.add(new ListCacheTest());
                 case "wrongblock" -> JOBS.add(new WrongBlockTest());
                 case "wrongtoggle" -> JOBS.add(new WrongToggleTest());
+                case "origin" -> JOBS.add(new OriginTest());
                 case "listbobby" -> JOBS.add(new ListBobbyTest());
                 case "listperf" -> JOBS.add(new ListPerfTest());
                 case "tickcost" -> JOBS.add(new TickCostTest());
@@ -169,7 +190,6 @@ public final class Coverage
                 case "finish" -> JOBS.add(new FinishTest());
                 case "zfverify" -> JOBS.add(new ZfVerifyTest());
                 case "zonelib" -> JOBS.add(new ZoneLibTest());
-                case "zfsections" -> JOBS.add(new ZfSectionsTest());
                 case "zoneplace" -> JOBS.add(new ZonePlaceTest());
                 case "chestsweep" -> JOBS.add(new SearchAllTest());
                 case "syncmatica" -> JOBS.add(new SyncTest());
@@ -180,70 +200,28 @@ public final class Coverage
                 case "build" -> JOBS.add(new BuildTest());
                 case "frames" -> JOBS.add(new SupportFrameTest());
                 case "entghost" -> JOBS.add(new EntityGhostShot());
-                case "cushion" -> JOBS.add(new CushionTest());
-                case "cushionstack" -> JOBS.add(new CushionStackTest());
-                case "entfar" -> JOBS.add(new EntityFarTest());
-                case "userfarm" -> JOBS.add(new UserFarmTest());
-                case "cushionxray" -> JOBS.add(new CushionStackTest(true));
                 case "refuse" -> JOBS.add(new RefuseTest());
                 case "toggles" -> JOBS.add(new ToggleKeysTest());
                 case "longlines" -> JOBS.add(new LongLinesTest());
                 case "light" -> JOBS.add(new LightTest());
-                case "fixes" -> JOBS.add(new FixesTest());
-                case "verifyfix" -> JOBS.add(new VerifyFixTest());
                 case "glow" -> JOBS.add(new GlowShot());
                 case "dig" -> JOBS.add(new DigGuardTest());
-                case "digclear" -> JOBS.add(new DigClearTest());
                 case "zfviews" -> JOBS.add(new ZfViewsTest());
                 case "zftab" -> JOBS.add(new ZfTabShot());
-                case "selworld" -> JOBS.add(new SelWorldTest());
-                case "placeworld" -> JOBS.add(new PlaceWorldTest());
-                case "selperf" -> JOBS.add(new SelPerfTest());
-                case "selslice" -> JOBS.add(new SelSliceTest());
-                case "origin" -> JOBS.add(new OriginTest());
-                case "endghost" -> JOBS.add(new EndPortalGhostTest());
-                case "y", "click" -> JOBS.add(new TransferClickTest());
-                case "transferclose" -> JOBS.add(new TransferCloseTest());
-                case "nestedsearch" -> JOBS.add(new NestedSearchTest());
-                case "nestedinv" -> JOBS.add(new NestedInvTest());
                 case "chosen" -> JOBS.add(new ChosenChestsTest());
-                case "stockhud" -> JOBS.add(new StockHudTest());
-                case "havecolor" -> JOBS.add(new HaveColorTest());
-                case "issues" -> JOBS.add(new IssuesTest());
                 case "exportstock" -> JOBS.add(new ExportStockTest());
                 case "invmissing" -> JOBS.add(new InvMissingTest());
                 case "party" -> JOBS.add(new PartyTest());
                 case "partyghosts" -> JOBS.add(new PartyGhostsTest());
-                case "partycushion" -> JOBS.add(new PartyCushionTest());
                 case "potflag" -> JOBS.add(new PotFlagTest());
-                case "epfwarn" -> JOBS.add(new EpfWarnTest());
-                case "countformat" -> JOBS.add(new CountFormatTest());
-                case "escguard" -> JOBS.add(new EscGuardTest());
-                case "snow" -> JOBS.add(new SnowTest());
-                case "noair" -> JOBS.add(new NoAirTest());
-                case "icewater" -> JOBS.add(new IceWaterTest());
-                case "epfix" -> JOBS.add(new EngineFixesTest());
-                case "ghostmesh" -> JOBS.add(new GhostMeshTest());
-                case "ghostbench" -> JOBS.add(new GhostBench());
-                case "settings" -> JOBS.add(new SettingsReview());
-                case "bannertake" -> JOBS.add(new BannerTakeTest());
-                case "mobs" -> JOBS.add(new MobsTest());
-                case "portals" -> JOBS.add(new PortalsTest());
-                case "hotbarlock" -> JOBS.add(new HotbarLockTest());
-                case "supportlist" -> JOBS.add(new SupportListTest());
                 case "supportmatrix" -> JOBS.add(new DumpSupportMatrix());
                 case "bannercard" -> JOBS.add(new BannerCardTest());
                 case "bannerpin" -> JOBS.add(new BannerPinTest());
-                case "statuepose" -> JOBS.add(new StatuePoseTest());
-                case "bannerstock" -> JOBS.add(new BannerStockTest());
-                case "transferbox" -> JOBS.add(new TransferBoxTest());
-                case "barrel54" -> JOBS.add(new BarrelSizeTest());
                 case "s", "epfsupport" -> JOBS.add(new EpfSupportTest());
                 case "m", "settingsshot" -> JOBS.add(new SettingsShot());
                 case "l", "zonesshot" -> JOBS.add(new ZonesShot());
                 case "n", "icons" -> JOBS.add(new DumpIcons());
                 case "t", "legacy" -> JOBS.add(new DumpLegacy());
-                case "w", "typing" -> JOBS.add(new DumpTyping());
                 default -> CovOut.log("неизвестный режим: " + mode);
             }
         }
@@ -318,7 +296,7 @@ public final class Coverage
         }
 
         CovOut.log("открываю мир " + WORLD);
-        mc.gui.setScreen(null);
+        mc.setScreen(null);
 
         // Открытие существующего мира упирается в экраны подтверждения (бэкап,
         // экспериментальные настройки), а нажать в них некому: мир всегда создаём заново.
@@ -340,7 +318,7 @@ public final class Coverage
         else
         {
             mc.createWorldOpenFlows().createFreshLevel(WORLD, settings,
-                    WorldOptions.testWorldWithRandomSeed(), WorldPresets::createTestWorldDimensions,
+                    WorldOptions.testWorldWithRandomSeed(), WorldPresets::createFlatWorldDimensions,
                     null);
         }
 
@@ -403,7 +381,7 @@ public final class Coverage
             return;
         }
 
-        mc.gui.setScreen(null);
+        mc.setScreen(null);
         // Площадку CovArena готовит встроенный сервер — на настоящем её нет, режимы готовят своё сами
         enter(remote ? Stage.RUN : Stage.PREPARE);
     }

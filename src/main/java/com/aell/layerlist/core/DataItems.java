@@ -17,7 +17,6 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.ItemStackTemplate;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.ResolvableProfile;
 import net.minecraft.world.level.block.entity.BannerPatternLayers;
@@ -102,19 +101,22 @@ public final class DataItems
         {
             // Узор не из реестра (свой узор сервера или набора данных) имени не имеет — берём его содержимое, иначе
             // все такие узоры одного цвета слились бы в один ключ
-            String pattern = layer.pattern().getRegisteredNameIfPresent()
+            String pattern = layer.pattern().unwrapKey().map(key -> key.identifier().toString())
                     .orElseGet(() -> String.valueOf(layer.pattern().value()));
             data.append("p:").append(pattern).append('.').append(layer.color().getName()).append(';');
         }
 
         List<Item> sherds = ItemData.sherds(stack);
 
-        // Обычная ваза (кирпич или пусто на всех сторонах) — без данных; у узорной сторона без черепка пишется кирпичом
+        // Обычная ваза (кирпич или пусто на всех сторонах) — без данных. У узорной сторона без черепка пишется «-»:
+        // до 26.3 игра сама сводит кирпич к пустой стороне, и в записях складов до 1.0.48 такая сторона значилась
+        // именно так — ключ не меняется, прежние записи с вазой находятся без повторного открытия сундука
         if (! ItemData.plainPot(sherds))
         {
             for (Item sherd : sherds)
             {
-                data.append("d:").append(net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(sherd)).append(';');
+                data.append("d:").append(sherd == net.minecraft.world.item.Items.BRICK ? "-"
+                        : net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(sherd).toString()).append(';');
             }
         }
 
@@ -233,12 +235,10 @@ public final class DataItems
         PotDecorations decorations = stack.getOrDefault(DataComponents.POT_DECORATIONS, PotDecorations.EMPTY);
         Set<String> sherds = new LinkedHashSet<>();
 
-        for (Optional<ItemStackTemplate> side : List.of(decorations.back(), decorations.left(), decorations.right(), decorations.front()))
+        for (Optional<Item> side : List.of(decorations.back(), decorations.left(), decorations.right(), decorations.front()))
         {
-            side.ifPresent(template ->
+            side.ifPresent(sherd ->
             {
-                Item sherd = template.item().value();
-
                 if (sherd != Items.BRICK)
                 {
                     sherds.add(sherd.getDefaultInstance().getHoverName().getString());
@@ -318,7 +318,7 @@ public final class DataItems
 
         if (bundle != null)
         {
-            for (ItemStack item : (Iterable<ItemStack>) bundle.itemCopies()::iterator)
+            for (ItemStack item : (Iterable<ItemStack>) bundle.itemCopyStream()::iterator)
             {
                 inside += countIn(item, required, depth + 1);
             }

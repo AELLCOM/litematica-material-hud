@@ -177,7 +177,7 @@ public final class SelectionHud
     {
         Minecraft mc = Minecraft.getInstance();
 
-        if (! active || mc.gui.screen() != null)
+        if (! active || mc.screen != null)
         {
             return false;
         }
@@ -202,7 +202,7 @@ public final class SelectionHud
     {
         Minecraft mc = Minecraft.getInstance();
 
-        if (! active || mc.gui.screen() != null || mc.level == null)
+        if (! active || mc.screen != null || mc.level == null)
         {
             return false;
         }
@@ -242,9 +242,9 @@ public final class SelectionHud
             return;
         }
 
-        Screen screen = mc.gui.screen();
+        Screen screen = mc.screen;
 
-        if (mc.gui.hud.isHidden() || (screen != null && ! (screen instanceof ChatScreen)))
+        if (mc.options.hideGui || (screen != null && ! (screen instanceof ChatScreen)))
         {
             return;
         }

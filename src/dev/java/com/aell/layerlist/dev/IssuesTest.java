@@ -286,7 +286,7 @@ public final class IssuesTest implements CovJob
                 this.check("#5: источник таблицы — группа", label.contains(GROUP), label);
                 this.check("#5: камень двух размещений вместе = 6", stone == 6L, "" + stone);
                 shot(mc, "issues-5-group-materials");
-                mc.gui.setScreen(null);
+                mc.setScreen(null);
                 // ===== #4: сундуки рядом и далеко =====
                 server.execute(() -> {
                     command(server, chest(NEAR, "{Slot:0b,id:\"" + STONE + "\",count:2}"));
@@ -378,14 +378,14 @@ public final class IssuesTest implements CovJob
             case 14 ->
             {
                 List<?> recipes = this.recipes();
-                CovOut.log(TAG + "экран " + (mc.gui.screen() == null ? "нет" : mc.gui.screen().getClass().getSimpleName())
+                CovOut.log(TAG + "экран " + (mc.screen == null ? "нет" : mc.screen.getClass().getSimpleName())
                         + ", рецептов флагов " + recipes.size());
-                this.check("#3: открыт ткацкий станок", mc.gui.screen() instanceof LoomScreen, "");
+                this.check("#3: открыт ткацкий станок", mc.screen instanceof LoomScreen, "");
                 this.check("#3: в панели узорный флаг — один рецепт", recipes.size() == 1, "" + recipes.size());
                 this.check("#3: крипер требует предмет-узор", this.creeperNeedsItem(), "");
                 shot(mc, "issues-6-loom");
 
-                if (mc.gui.screen() instanceof LoomScreen loom)
+                if (mc.screen instanceof LoomScreen loom)
                 {
                     for (Slot slot : loom.getMenu().slots)
                     {
@@ -403,7 +403,7 @@ public final class IssuesTest implements CovJob
             {
                 int done = -1;
 
-                if (mc.gui.screen() instanceof LoomScreen loom && ! this.recipes().isEmpty())
+                if (mc.screen instanceof LoomScreen loom && ! this.recipes().isEmpty())
                 {
                     done = this.done(this.recipes().get(0), loom.getMenu().getBannerSlot().getItem());
                 }
@@ -411,7 +411,7 @@ public final class IssuesTest implements CovJob
                 this.check("#3: жёлтый флаг в станке — первый шаг сделан", done == 1, "" + done);
                 shot(mc, "issues-7-loom-banner");
 
-                if (mc.gui.screen() != null)
+                if (mc.screen != null)
                 {
                     mc.player.closeContainer();
                 }
@@ -453,7 +453,7 @@ public final class IssuesTest implements CovJob
 
     private @Nullable GuiSchematics gui(Minecraft mc)
     {
-        return mc.gui.screen() instanceof GuiSchematics gui ? gui : null;
+        return mc.screen instanceof GuiSchematics gui ? gui : null;
     }
 
     private @Nullable Object pane(Minecraft mc)
@@ -609,13 +609,13 @@ public final class IssuesTest implements CovJob
         };
         KeyEvent event = new KeyEvent(scancode, keycode, mods);
         Minecraft mc = Minecraft.getInstance();
-        mc.keyboardHandler.keyPress(handle(), InputConstants.PRESS, event);
-        mc.keyboardHandler.keyPress(handle(), InputConstants.RELEASE, event);
+        DevInput.keyPress(mc.keyboardHandler, handle(), InputConstants.PRESS, event);
+        DevInput.keyPress(mc.keyboardHandler, handle(), InputConstants.RELEASE, event);
     }
 
     private static void type(String text)
     {
-        Minecraft.getInstance().keyboardHandler.textInput(handle(), text);
+        DevInput.textInput(Minecraft.getInstance().keyboardHandler, handle(), text);
     }
 
     private void open(Minecraft mc, BlockPos pos)
@@ -642,7 +642,7 @@ public final class IssuesTest implements CovJob
     private static void shot(Minecraft mc, String name)
     {
         CovOut.log(TAG + "снимок " + name);
-        Screenshot.grab(mc, false);
+        Screenshot.grab(mc.gameDirectory, mc.getMainRenderTarget(), message -> {});
     }
 
     private static String chest(BlockPos pos, String items)

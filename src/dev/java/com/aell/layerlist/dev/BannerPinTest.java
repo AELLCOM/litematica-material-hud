@@ -251,16 +251,16 @@ public final class BannerPinTest implements CovJob
                 Table<?> table = this.table(mc);
                 int scrollBefore = table == null ? -1 : table.body().scroll();
 
-                if (box != null && mc.gui.screen() != null)
+                if (box != null && mc.screen != null)
                 {
                     // Колёсико над карточкой листает её, а не таблицу
-                    mc.gui.screen().mouseScrolled(box[0] + box[2] / 2.0D, box[1] + box[3] - 30.0D, 0.0D, -1.0D);
+                    mc.screen.mouseScrolled(box[0] + box[2] / 2.0D, box[1] + box[3] - 30.0D, 0.0D, -1.0D);
                 }
 
                 this.check("колёсико над карточкой — вторая страница, таблица на месте", "страница 2/5".equals(this.cardState(mc))
                         && table != null && table.body().scroll() == scrollBefore, this.cardState(mc));
 
-                if (mc.gui.screen() instanceof GuiSchematics gui)
+                if (mc.screen instanceof GuiSchematics gui)
                 {
                     KProbe.press(gui, InputConstants.KEY_RIGHT);
                 }
@@ -322,7 +322,7 @@ public final class BannerPinTest implements CovJob
                 this.check("пункт меню закрепил этот флаг", pinned != null && ItemStack.isSameItemSameComponents(pinned, this.banner),
                         String.valueOf(pinned));
                 this.check("закрепление записано в файл настроек", Files.isRegularFile(pinFile()), pinFile().toString());
-                Toasts toasts = mc.gui.screen() instanceof GuiSchematics gui ? KProbe.fieldOfType(gui, Toasts.class) : null;
+                Toasts toasts = mc.screen instanceof GuiSchematics gui ? KProbe.fieldOfType(gui, Toasts.class) : null;
                 String said = I18n.get("layerlist.schematics.materials.toast.banner_pinned", this.banner.getHoverName().getString());
                 this.check("всплывающая строка говорит, что рецепт закреплён", toasts != null
                         && Toasts.TestHooks.texts(toasts).stream().anyMatch(line -> line.contains(said)),
@@ -338,13 +338,13 @@ public final class BannerPinTest implements CovJob
                 String unpin = I18n.get("layerlist.schematics.materials.menu.banner_unpin");
                 this.check("у закреплённого флага в меню — «" + unpin + "»", menu != null && this.menuSpot(menu, unpin) != null,
                         this.menuLabels(menu));
-                mc.gui.setScreen(null);
+                mc.setScreen(null);
                 this.then(() -> mc.gameMode.useItemOn(mc.player, InteractionHand.MAIN_HAND,
                         new BlockHitResult(Vec3.atCenterOf(LOOM).add(0, 0, 0.5), Direction.SOUTH, LOOM, false)), 2500L);
             }
             case 14 ->
             {
-                this.check("открыт ткацкий станок", mc.gui.screen() instanceof LoomScreen, String.valueOf(mc.gui.screen()));
+                this.check("открыт ткацкий станок", mc.screen instanceof LoomScreen, String.valueOf(mc.screen));
                 int[] box = BannerPin.TestHooks.bounds();
                 this.check("у станка стоит закреплённая карточка, за флагом ещё не следит",
                         box != null && BannerPin.TestHooks.state().equals("страница 1/5, сделано шагов -1"), BannerPin.TestHooks.state());
@@ -362,7 +362,7 @@ public final class BannerPinTest implements CovJob
                 // Флаг обратно, вместо него — флаг с уже нанесённым первым узором
                 this.then(() ->
                 {
-                    if (mc.gui.screen() instanceof LoomScreen loom)
+                    if (mc.screen instanceof LoomScreen loom)
                     {
                         mc.gameMode.handleContainerInput(loom.getMenu().containerId, loom.getMenu().getBannerSlot().index, 0,
                                 ContainerInput.QUICK_MOVE, mc.player);
@@ -406,10 +406,10 @@ public final class BannerPinTest implements CovJob
                         BannerCard.state());
                 double[] at = this.loomBannerSlot(mc);
 
-                if (at != null && mc.gui.screen() != null)
+                if (at != null && mc.screen != null)
                 {
                     // На страницу шага: теперь полотна флагов рисуют обе карточки сразу
-                    mc.gui.screen().mouseScrolled(at[0], at[1], 0.0D, -1.0D);
+                    mc.screen.mouseScrolled(at[0], at[1], 0.0D, -1.0D);
                 }
 
                 this.check("колёсико над флагом листает карточку под курсором, закреплённая на своей странице",
@@ -448,15 +448,15 @@ public final class BannerPinTest implements CovJob
                 this.check("крестик открепил рецепт: карточки нет, файл убран", BannerPin.pinned() == null
                         && BannerPin.TestHooks.bounds() == null && ! Files.exists(pinFile()), BannerPin.TestHooks.state());
                 this.check("щелчок по крестику достался карточке: предмет на курсор не взят",
-                        mc.gui.screen() instanceof LoomScreen loom && loom.getMenu().getCarried().isEmpty(), "");
+                        mc.screen instanceof LoomScreen loom && loom.getMenu().getCarried().isEmpty(), "");
                 this.shot(mc, "9 станок — рецепт откреплён");
             }
             default ->
             {
-                if (mc.gui.screen() != null)
+                if (mc.screen != null)
                 {
                     mc.player.closeContainer();
-                    mc.gui.setScreen(null);
+                    mc.setScreen(null);
                 }
 
                 CovOut.log(TAG + "итог: " + (this.failed ? "FAIL" : "OK"));
@@ -473,7 +473,7 @@ public final class BannerPinTest implements CovJob
 
     private Object pane(Minecraft mc)
     {
-        return mc.gui.screen() instanceof GuiSchematics gui ? KProbe.fieldNamedType(gui, "MaterialsPane") : null;
+        return mc.screen instanceof GuiSchematics gui ? KProbe.fieldNamedType(gui, "MaterialsPane") : null;
     }
 
     private Table<?> table(Minecraft mc)
@@ -483,7 +483,7 @@ public final class BannerPinTest implements CovJob
 
     private Layers layers(Minecraft mc)
     {
-        return mc.gui.screen() instanceof GuiSchematics gui ? KProbe.fieldOfType(gui, Layers.class) : null;
+        return mc.screen instanceof GuiSchematics gui ? KProbe.fieldOfType(gui, Layers.class) : null;
     }
 
     private ContextMenu menu(Minecraft mc)
@@ -593,8 +593,8 @@ public final class BannerPinTest implements CovJob
         }
 
         var window = mc.getWindow();
-        mc.mouseHandler.onButton(window.handle(), new MouseButtonInfo(InputConstants.MOUSE_BUTTON_RIGHT, 0), InputConstants.PRESS);
-        mc.mouseHandler.onButton(window.handle(), new MouseButtonInfo(InputConstants.MOUSE_BUTTON_RIGHT, 0), InputConstants.RELEASE);
+        DevInput.onButton(mc.mouseHandler, window.handle(), new MouseButtonInfo(InputConstants.MOUSE_BUTTON_RIGHT, 0), InputConstants.PRESS);
+        DevInput.onButton(mc.mouseHandler, window.handle(), new MouseButtonInfo(InputConstants.MOUSE_BUTTON_RIGHT, 0), InputConstants.RELEASE);
     }
 
     /** Середина пункта меню с такой подписью. */
@@ -659,7 +659,7 @@ public final class BannerPinTest implements CovJob
     /** Карточка целиком на экране и не пересекается с окном станка. */
     private boolean besideWindow(Minecraft mc, int[] box)
     {
-        if (! (mc.gui.screen() instanceof LoomScreen loom))
+        if (! (mc.screen instanceof LoomScreen loom))
         {
             return false;
         }
@@ -675,7 +675,7 @@ public final class BannerPinTest implements CovJob
     /** Shift-щелчок по ячейке панели быстрого доступа: флаг уходит в ячейку станка. */
     private void quickMove(Minecraft mc, int hotbar)
     {
-        if (! (mc.gui.screen() instanceof LoomScreen loom))
+        if (! (mc.screen instanceof LoomScreen loom))
         {
             return;
         }
@@ -692,7 +692,7 @@ public final class BannerPinTest implements CovJob
 
     private double[] inventorySlot(Minecraft mc, int inventorySlot)
     {
-        if (! (mc.gui.screen() instanceof LoomScreen loom))
+        if (! (mc.screen instanceof LoomScreen loom))
         {
             return null;
         }
@@ -712,7 +712,7 @@ public final class BannerPinTest implements CovJob
 
     private double[] loomBannerSlot(Minecraft mc)
     {
-        if (! (mc.gui.screen() instanceof LoomScreen loom))
+        if (! (mc.screen instanceof LoomScreen loom))
         {
             return null;
         }
@@ -733,7 +733,7 @@ public final class BannerPinTest implements CovJob
     private void shot(Minecraft mc, String name)
     {
         CovOut.log(TAG + "снимок " + name);
-        Screenshot.grab(mc, false);
+        Screenshot.grab(mc.gameDirectory, mc.getMainRenderTarget(), message -> {});
     }
 
     private void check(String what, boolean ok, String detail)

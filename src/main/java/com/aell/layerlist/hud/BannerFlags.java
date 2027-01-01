@@ -65,11 +65,11 @@ public final class BannerFlags
     }
 
     /** Картинка карточки под курсором. */
-    record State(BannerFlagModel model, List<Flag> flags, int x0, int y0, int x1, int y1, org.joml.Matrix3x2fc pose,
+    record State(BannerFlagModel model, List<Flag> flags, int x0, int y0, int x1, int y1, org.joml.Matrix3x2f pose,
             @Nullable ScreenRectangle scissorArea, @Nullable ScreenRectangle bounds) implements Frame {}
 
     /** Картинка закреплённой карточки — отдельный вид, чтобы не делить текстуру с карточкой под курсором. */
-    record PinnedState(BannerFlagModel model, List<Flag> flags, int x0, int y0, int x1, int y1, org.joml.Matrix3x2fc pose,
+    record PinnedState(BannerFlagModel model, List<Flag> flags, int x0, int y0, int x1, int y1, org.joml.Matrix3x2f pose,
             @Nullable ScreenRectangle scissorArea, @Nullable ScreenRectangle bounds) implements Frame {}
 
     private BannerFlags() {}
@@ -80,8 +80,8 @@ public final class BannerFlags
         if (! registered)
         {
             registered = true;
-            PictureInPictureRendererRegistry.register(context -> new Renderer<>(State.class, "layerlist_banner_flags"));
-            PictureInPictureRendererRegistry.register(context -> new Renderer<>(PinnedState.class, "layerlist_banner_flags_pinned"));
+            PictureInPictureRendererRegistry.register(context -> new Renderer<>(context.bufferSource(), State.class, "layerlist_banner_flags"));
+            PictureInPictureRendererRegistry.register(context -> new Renderer<>(context.bufferSource(), PinnedState.class, "layerlist_banner_flags_pinned"));
         }
     }
 
@@ -100,7 +100,9 @@ public final class BannerFlags
 
         ScreenRectangle scissor = ctx.peekLastScissor();
         org.joml.Matrix3x2f pose = new org.joml.Matrix3x2f(ctx.pose());
-        ScreenRectangle bounds = PictureInPictureRenderState.getBounds(x, y, x + width, y + height, pose, scissor);
+        // 26.1.2: у игры нет getBounds с позой — то же самое руками (как в 26.3)
+        ScreenRectangle box = new ScreenRectangle(x, y, width, height).transformMaxBounds(pose);
+        ScreenRectangle bounds = scissor != null ? scissor.intersection(box) : box;
         List<Flag> copy = List.copyOf(flags);
         ctx.addSpecialElement(pinned ? new PinnedState(model, copy, x, y, x + width, y + height, pose, scissor, bounds)
                 : new State(model, copy, x, y, x + width, y + height, pose, scissor, bounds));
@@ -111,8 +113,9 @@ public final class BannerFlags
         private final Class<S> type;
         private final String label;
 
-        private Renderer(Class<S> type, String label)
+        private Renderer(net.minecraft.client.renderer.MultiBufferSource.BufferSource buffers, Class<S> type, String label)
         {
+            super(buffers);
             this.type = type;
             this.label = label;
         }
@@ -130,8 +133,12 @@ public final class BannerFlags
         }
 
         @Override
-        protected void renderToTexture(S state, PoseStack pose, SubmitNodeCollector collector)
+        protected void renderToTexture(S state, PoseStack pose)
         {
+            // 26.1.2: заявки — в общий накопитель отрисовки, сразу и рисуются (как ванильный GuiEntityRenderer)
+            var dispatcher = Minecraft.getInstance().gameRenderer.getFeatureRenderDispatcher();
+            SubmitNodeCollector collector = dispatcher.getSubmitNodeStorage();
+
             // Кадр GUI на клиентском потоке: исключение отсюда уронило бы игру, а картинка флага — не повод
             try
             {
@@ -150,7 +157,7 @@ public final class BannerFlags
         private void submit(S state, PoseStack pose, SubmitNodeCollector collector)
         {
             Minecraft mc = Minecraft.getInstance();
-            mc.gameRenderer.lighting().setupFor(Lighting.Entry.ITEMS_FLAT);
+            mc.gameRenderer.getLighting().setupFor(Lighting.Entry.ITEMS_FLAT);
             SpriteGetter sprites = mc.getAtlasManager();
             float areaWidth = state.x1() - state.x0();
             float areaHeight = state.y1() - state.y0();
@@ -164,9 +171,9 @@ public final class BannerFlags
                 pose.scale(scale, scale, scale);
                 pose.translate(0.0F, 0.25F, 0.0F);
                 collector.submitModel(state.model(), 0.0F, pose, FULL_BRIGHT, OverlayTexture.NO_OVERLAY, -1, Sheets.BANNER_BASE,
-                        sprites, 0);
+                        sprites, 0, null);
                 BannerRenderer.submitPatterns(sprites, pose, collector, FULL_BRIGHT, OverlayTexture.NO_OVERLAY, state.model(), 0.0F,
-                        true, flag.base(), flag.layers());
+                        true, flag.base(), flag.layers(), null);
                 pose.popPose();
             }
         }

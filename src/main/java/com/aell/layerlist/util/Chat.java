@@ -98,7 +98,7 @@ public final class Chat
         }
         else
         {
-            mc.gui.hud.setOverlayMessage(body, false);
+            mc.gui.setOverlayMessage(body, false);
         }
     }
 }

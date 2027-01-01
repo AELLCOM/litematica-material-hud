@@ -90,7 +90,7 @@ public final class PlacementOverlay
         PlacementEditorScreen screen = editor;
         Minecraft mc = Minecraft.getInstance();
 
-        if (screen == null || mc.level == null || mc.gui.screen() != screen)
+        if (screen == null || mc.level == null || mc.screen != screen)
         {
             return;
         }

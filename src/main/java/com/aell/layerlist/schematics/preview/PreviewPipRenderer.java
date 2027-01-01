@@ -1,26 +1,27 @@
 package com.aell.layerlist.schematics.preview;
 
+import com.aell.layerlist.mixin.ghost.IMixinRenderType;
 import com.mojang.blaze3d.ProjectionType;
 import com.mojang.blaze3d.platform.Lighting;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import com.mojang.renderpearl.api.GpuFormat;
-import com.mojang.renderpearl.api.buffers.GpuBuffer;
-import com.mojang.renderpearl.api.commands.RenderPass;
-import com.mojang.renderpearl.api.device.GpuDevice;
-import com.mojang.renderpearl.api.pipeline.IndexType;
-import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
-import com.mojang.renderpearl.api.textures.FilterMode;
-import com.mojang.renderpearl.api.textures.GpuTexture;
-import com.mojang.renderpearl.api.textures.GpuTextureView;
+import com.mojang.blaze3d.textures.TextureFormat;
+import com.mojang.blaze3d.buffers.GpuBuffer;
+import com.mojang.blaze3d.buffers.GpuBufferSlice;
+import com.mojang.blaze3d.systems.GpuDevice;
+import com.mojang.blaze3d.systems.RenderPass;
+import com.mojang.blaze3d.vertex.VertexFormat;
+import com.mojang.blaze3d.textures.FilterMode;
+import com.mojang.blaze3d.textures.GpuTexture;
+import com.mojang.blaze3d.textures.GpuTextureView;
 import java.lang.reflect.Field;
 import java.util.Arrays;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.Map;
-import java.util.Optional;
 import java.util.OptionalDouble;
+import java.util.OptionalInt;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.minecraft.client.Minecraft;
@@ -30,22 +31,23 @@ import net.minecraft.client.gui.render.pip.PictureInPictureRenderer;
 import net.minecraft.client.renderer.Projection;
 import net.minecraft.client.renderer.ProjectionMatrixBuffer;
 import net.minecraft.client.renderer.RenderPipelines;
-import net.minecraft.client.renderer.StagedVertexBuffer;
+import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.SubmitNodeCollector;
-import net.minecraft.client.renderer.SubmitNodeStorage;
 import net.minecraft.client.renderer.feature.FeatureRenderDispatcher;
 import net.minecraft.client.renderer.state.gui.BlitRenderState;
 import net.minecraft.client.renderer.state.gui.GuiRenderState;
 import net.minecraft.client.renderer.block.BlockModelRenderState;
-import net.minecraft.client.renderer.rendertype.PreparedRenderType;
+import net.minecraft.client.renderer.rendertype.RenderSetup;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.util.LightCoordsUtil;
 import net.minecraft.util.Util;
 import org.jetbrains.annotations.Nullable;
-import org.joml.Matrix4fStack;
+import org.joml.Matrix4f;
 import org.joml.Matrix4fc;
+import org.joml.Vector3f;
+import org.joml.Vector4f;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -111,6 +113,11 @@ final class PreviewPipRenderer extends PictureInPictureRenderer<PreviewRenderSta
         return height / 2.0F;
     }
 
+    PreviewPipRenderer(MultiBufferSource.BufferSource buffers)
+    {
+        super(buffers);
+    }
+
     @Override
     protected boolean textureIsReadyToBlit(PreviewRenderState state)
     {
@@ -118,8 +125,13 @@ final class PreviewPipRenderer extends PictureInPictureRenderer<PreviewRenderSta
     }
 
     @Override
-    protected void renderToTexture(PreviewRenderState state, PoseStack poseStack, SubmitNodeCollector collector)
+    protected void renderToTexture(PreviewRenderState state, PoseStack poseStack)
     {
+        // 26.1.2: коллектора в аргументах нет — как ванильный GuiEntityRenderer, пишем в хранилище
+        // FeatureRenderDispatcher и сразу рисуем всё накопленное
+        FeatureRenderDispatcher features = Minecraft.getInstance().gameRenderer.getFeatureRenderDispatcher();
+        SubmitNodeCollector collector = features.getSubmitNodeStorage();
+
         PreviewModel model = state.model();
         PreviewCamera.Key camera = state.camera();
 
@@ -132,6 +144,7 @@ final class PreviewPipRenderer extends PictureInPictureRenderer<PreviewRenderSta
         try
         {
             submitModel(model, camera, poseStack, collector);
+            features.renderAllFeatures();
         }
         catch (RuntimeException | LinkageError e)
         {
@@ -161,7 +174,6 @@ final class PreviewPipRenderer extends PictureInPictureRenderer<PreviewRenderSta
     private final Map<Long, GpuModel> gpuModels = new LinkedHashMap<>(4, 0.75F, true);
     private final Projection gpuProjection = new Projection();
     private @Nullable ProjectionMatrixBuffer gpuProjectionBuffer;
-    private final SubmitNodeStorage gpuSubmits = new SubmitNodeStorage();
     private @Nullable GpuTexture gpuColor;
     private @Nullable GpuTextureView gpuColorView;
     private @Nullable GpuTexture gpuDepth;
@@ -245,14 +257,14 @@ final class PreviewPipRenderer extends PictureInPictureRenderer<PreviewRenderSta
     }
 
     @Override
-    public void prepare(PreviewRenderState state, GuiRenderState gui, FeatureRenderDispatcher features, int guiScale)
+    public void prepare(PreviewRenderState state, GuiRenderState gui, int guiScale)
     {
         long started = System.nanoTime();
         this.redrawn = false;
 
         try
         {
-            this.prepareAny(state, gui, features, guiScale);
+            this.prepareAny(state, gui, guiScale);
         }
         finally
         {
@@ -264,29 +276,35 @@ final class PreviewPipRenderer extends PictureInPictureRenderer<PreviewRenderSta
         }
     }
 
-    private void prepareAny(PreviewRenderState state, GuiRenderState gui, FeatureRenderDispatcher features, int guiScale)
+    private void prepareAny(PreviewRenderState state, GuiRenderState gui, int guiScale)
     {
         if (gpuFailed || forceCpu || state.camera().perspective())
         {
-            super.prepare(state, gui, features, guiScale);
+            super.prepare(state, gui, guiScale);
             return;
         }
 
         try
         {
-            this.prepareGpu(state, gui, features, guiScale);
+            this.prepareGpu(state, gui, guiScale);
         }
         catch (RuntimeException | LinkageError e)
         {
             gpuFailed = true;
             LOGGER.warn("Preview: drawing from video memory failed; falling back to per-frame vertices", e);
+            RenderSystem.outputColorTextureOverride = null;
+            RenderSystem.outputDepthTextureOverride = null;
             this.releaseGpu();
-            super.prepare(state, gui, features, guiScale);
+            super.prepare(state, gui, guiScale);
         }
     }
 
-    /** Как {@code PictureInPictureRenderer.prepare}, только свои текстуры и вершины уже на GPU. */
-    private void prepareGpu(PreviewRenderState state, GuiRenderState gui, FeatureRenderDispatcher features, int guiScale)
+    /**
+     * Как {@code PictureInPictureRenderer.prepare}, только свои текстуры и вершины уже на GPU. 26.1.2: готового
+     * «нарисовать из своего буфера» у типа рендера нет — проход собирается как в {@code RenderType.draw}: конвейер,
+     * матрица вида в униформу, текстуры типа, свой вершинный буфер вместо разового.
+     */
+    private void prepareGpu(PreviewRenderState state, GuiRenderState gui, int guiScale)
     {
         int width = (state.x1() - state.x0()) * guiScale;
         int height = (state.y1() - state.y0()) * guiScale;
@@ -315,15 +333,16 @@ final class PreviewPipRenderer extends PictureInPictureRenderer<PreviewRenderSta
         {
             this.closeGpuTextures();
             this.gpuColor = device.createTexture(() -> "UI layerlist preview texture",
-                    GpuTexture.USAGE_COPY_DST | GpuTexture.USAGE_TEXTURE_BINDING | GpuTexture.USAGE_RENDER_ATTACHMENT, GpuFormat.RGBA8_UNORM,
+                    GpuTexture.USAGE_COPY_DST | GpuTexture.USAGE_TEXTURE_BINDING | GpuTexture.USAGE_RENDER_ATTACHMENT, TextureFormat.RGBA8,
                     width, height, 1, 1);
             this.gpuColorView = device.createTextureView(this.gpuColor);
             this.gpuDepth = device.createTexture(() -> "UI layerlist preview depth", GpuTexture.USAGE_COPY_DST | GpuTexture.USAGE_RENDER_ATTACHMENT,
-                    GpuFormat.D32_FLOAT, width, height, 1, 1);
+                    TextureFormat.DEPTH32, width, height, 1, 1);
             this.gpuDepthView = device.createTextureView(this.gpuDepth);
         }
 
-        device.createCommandEncoder().clearColorAndDepthTextures(this.gpuColor, GuiRenderer.CLEAR_COLOR, this.gpuDepth, 0.0);
+        // 26.1.2: глубина прямая (дальше — 1.0), с 26.2 — обратная
+        device.createCommandEncoder().clearColorAndDepthTextures(this.gpuColor, GuiRenderer.CLEAR_COLOR, this.gpuDepth, 1.0);
 
         if (this.gpuProjectionBuffer == null)
         {
@@ -351,64 +370,73 @@ final class PreviewPipRenderer extends PictureInPictureRenderer<PreviewRenderSta
             maxQuads = Math.max(maxQuads, count);
         }
 
-        // Матрица вида — в униформы типов рендера (их снимок берёт prepare()); вершины остаются в координатах схемы
-        Matrix4fStack modelView = RenderSystem.getModelViewStack();
-        PreparedRenderType[] types = new PreparedRenderType[GPU_FLAT + 1];
-        modelView.pushMatrix();
-
-        try
-        {
-            modelView.mul(pose.last().pose());
-
-            for (int layer = 0; layer <= GPU_FLAT; ++layer)
-            {
-                if (gpu.quads[layer] > 0)
-                {
-                    types[layer] = layerType(layer).prepare();
-                }
-            }
-        }
-        finally
-        {
-            modelView.popMatrix();
-        }
-
-        // Сундуки, флаги, головы — особыми моделями, как раньше, в тот же проход
-        submitSpecials(model, pose, this.gpuSubmits);
-        RenderSystem.AutoStorageIndexBuffer indices = RenderSystem.getSequentialBuffer(PrimitiveTopology.QUADS);
+        // Вершины остаются в координатах схемы; поворот и масштаб — матрицей вида в униформе
+        GpuBufferSlice transforms = RenderSystem.getDynamicUniforms().writeTransform(pose.last().pose(),
+                new Vector4f(1.0F, 1.0F, 1.0F, 1.0F), new Vector3f(), new Matrix4f());
+        RenderSystem.AutoStorageIndexBuffer indices = RenderSystem.getSequentialBuffer(VertexFormat.Mode.QUADS);
         GpuBuffer indexBuffer = indices.getBuffer(Math.max(1, maxQuads) * 6);
-        FeatureRenderDispatcher.PreparedFrame frame = features.prepareFrame(this.gpuSubmits);
 
-        try (frame; RenderPass pass = device.createCommandEncoder().createRenderPass(() -> "Material HUD preview", this.gpuColorView,
-                Optional.empty(), this.gpuDepthView, OptionalDouble.empty()))
+        for (int layer : new int[] { PreviewModel.SOLID, PreviewModel.CUTOUT, GPU_FLAT })
         {
-            RenderSystem.bindDefaultUniforms(pass);
-
-            for (int layer : new int[] { PreviewModel.SOLID, PreviewModel.CUTOUT, GPU_FLAT })
-            {
-                drawLayer(pass, types[layer], gpu, layer, indexBuffer, indices.type());
-            }
-
-            // Особые блоки — раньше стекла и воды: те пишут глубину, и всё за ними отбросилось бы
-            FeatureRenderDispatcher.renderAllFeatures(pass, frame);
-
-            GpuBuffer sorted = gpu.sorted;
-            drawLayer(pass, types[PreviewModel.TRANSLUCENT], gpu, PreviewModel.TRANSLUCENT,
-                    sorted != null ? sorted : indexBuffer, sorted != null ? IndexType.INT : indices.type());
+            this.drawLayer(gpu, layer, transforms, indexBuffer, indices.type());
         }
+
+        // Сундуки, флаги, головы — особыми моделями, в ту же текстуру и раньше стекла и воды: те пишут глубину, и всё за
+        // ними отбросилось бы
+        if (model.specialCount > 0)
+        {
+            FeatureRenderDispatcher features = Minecraft.getInstance().gameRenderer.getFeatureRenderDispatcher();
+            RenderSystem.outputColorTextureOverride = this.gpuColorView;
+            RenderSystem.outputDepthTextureOverride = this.gpuDepthView;
+
+            try
+            {
+                submitSpecials(model, pose, features.getSubmitNodeStorage());
+                features.renderAllFeatures();
+                this.bufferSource.endBatch();
+            }
+            finally
+            {
+                RenderSystem.outputColorTextureOverride = null;
+                RenderSystem.outputDepthTextureOverride = null;
+            }
+        }
+
+        GpuBuffer sorted = gpu.sorted;
+        this.drawLayer(gpu, PreviewModel.TRANSLUCENT, transforms, sorted != null ? sorted : indexBuffer,
+                sorted != null ? VertexFormat.IndexType.INT : indices.type());
 
         this.blitGpu(state, gui);
     }
 
-    private static void drawLayer(RenderPass pass, @Nullable PreparedRenderType type, GpuModel gpu, int layer,
-            GpuBuffer indexBuffer, IndexType indexType)
+    private void drawLayer(GpuModel gpu, int layer, GpuBufferSlice transforms, GpuBuffer indexBuffer,
+            VertexFormat.IndexType indexType)
     {
         GpuBuffer vertices = gpu.layers[layer];
 
-        if (type != null && vertices != null)
+        if (vertices == null || gpu.quads[layer] == 0)
         {
-            type.drawFromBuffer(new StagedVertexBuffer.ExecuteInfo(vertices, indexBuffer, indexType, 0, 0, gpu.quads[layer] * 6,
-                    PrimitiveTopology.QUADS), pass);
+            return;
+        }
+
+        RenderType type = layerType(layer);
+        RenderSetup setup = ((IMixinRenderType) (Object) type).layerlist$state();
+
+        try (RenderPass pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(() -> "Material HUD preview",
+                this.gpuColorView, OptionalInt.empty(), this.gpuDepthView, OptionalDouble.empty()))
+        {
+            pass.setPipeline(type.pipeline());
+            RenderSystem.bindDefaultUniforms(pass);
+            pass.setUniform("DynamicTransforms", transforms);
+            pass.setVertexBuffer(0, vertices);
+
+            for (Map.Entry<String, RenderSetup.TextureAndSampler> texture : setup.getTextures().entrySet())
+            {
+                pass.bindTexture(texture.getKey(), texture.getValue().textureView(), texture.getValue().sampler());
+            }
+
+            pass.setIndexBuffer(indexBuffer, indexType);
+            pass.drawIndexed(0, 0, gpu.quads[layer] * 6, 1);
         }
     }
 
@@ -822,7 +850,7 @@ final class PreviewPipRenderer extends PictureInPictureRenderer<PreviewRenderSta
             return;
         }
 
-        Minecraft.getInstance().gameRenderer.lighting().setupFor(Lighting.Entry.ENTITY_IN_UI);
+        Minecraft.getInstance().gameRenderer.getLighting().setupFor(Lighting.Entry.ENTITY_IN_UI);
 
         int left = PreviewMesher.SPECIAL_CAP;
 

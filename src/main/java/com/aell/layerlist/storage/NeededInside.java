@@ -65,7 +65,7 @@ public final class NeededInside
             // кэш и список HUD живут в клиентском потоке
             Minecraft mc = Minecraft.getInstance();
 
-            if (mc.isSameThread() && mc.gui.screen() instanceof AbstractContainerScreen<?>)
+            if (mc.isSameThread() && mc.screen instanceof AbstractContainerScreen<?>)
             {
                 addTooltip(stack, lines);
             }

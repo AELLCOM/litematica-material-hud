@@ -65,11 +65,12 @@ public final class PotFlagTest implements CovJob
     private static final BlockPos TARGET = new BlockPos(1500, 100, 14);
     private static final String CROSS = "[{pattern:\"minecraft:cross\",color:\"white\"}]";
     private static final String STRIPE = "[{pattern:\"minecraft:stripe_top\",color:\"red\"}]";
-    private static final String BRICKS = "left:{id:\"minecraft:brick\"},right:{id:\"minecraft:brick\"},front:{id:\"minecraft:brick\"}";
-    private static final String ANGLER = "{back:{id:\"minecraft:angler_pottery_sherd\"}," + BRICKS + "}";
-    private static final String ANGLER_SHORT = "{back:{id:\"minecraft:angler_pottery_sherd\"}}";
-    private static final String ARCHER = "{back:{id:\"minecraft:archer_pottery_sherd\"}," + BRICKS + "}";
-    private static final String ALL_BRICK = "{back:{id:\"minecraft:brick\"}," + BRICKS + "}";
+    // До 26.3 стороны вазы — список из четырёх id (сзади, слева, справа, спереди), а не запись по сторонам
+    private static final String BRICKS = "\"minecraft:brick\",\"minecraft:brick\",\"minecraft:brick\"";
+    private static final String ANGLER = "[\"minecraft:angler_pottery_sherd\"," + BRICKS + "]";
+    private static final String ANGLER_SHORT = "[\"minecraft:angler_pottery_sherd\"]";
+    private static final String ARCHER = "[\"minecraft:archer_pottery_sherd\"," + BRICKS + "]";
+    private static final String ALL_BRICK = "[\"minecraft:brick\"," + BRICKS + "]";
     /** Клетки схемы: x вдоль ряда. */
     private static final int X_BANNER = 1, X_CROSS = 2, X_POT_EMPTY = 3, X_POT_BRICK = 4, X_POT_ANGLER = 5, X_POT_FULL = 6;
     private static final String[] CHEST_NAMES = {"простые флаги", "флаги с чужим узором", "флаги с крестом",
@@ -215,7 +216,7 @@ public final class PotFlagTest implements CovJob
                     this.chest(server, 1, "{Slot:0b,id:\"minecraft:black_banner\",count:5,components:{\"minecraft:banner_patterns\":" + STRIPE + "}}");
                     this.chest(server, 2, "{Slot:0b,id:\"minecraft:black_banner\",count:5,components:{\"minecraft:banner_patterns\":" + CROSS + "}}");
                     this.chest(server, 3, "{Slot:0b,id:\"minecraft:decorated_pot\",count:8},"
-                            + "{Slot:1b,id:\"minecraft:decorated_pot\",count:2,components:{\"minecraft:pot_decorations\":{}}}");
+                            + "{Slot:1b,id:\"minecraft:decorated_pot\",count:2,components:{\"minecraft:pot_decorations\":[]}}");
                     this.chest(server, 4, "{Slot:0b,id:\"minecraft:decorated_pot\",count:3,components:{\"minecraft:pot_decorations\":" + ARCHER + "}},"
                             + "{Slot:1b,id:\"minecraft:decorated_pot\",count:2,components:{\"minecraft:pot_decorations\":" + ANGLER + "}},"
                             + "{Slot:2b,id:\"minecraft:decorated_pot\",count:2,components:{\"minecraft:pot_decorations\":" + ANGLER_SHORT + "}}");
@@ -234,12 +235,32 @@ public final class PotFlagTest implements CovJob
                 this.expect(rows, "decorated_pot+angler_pottery_sherd", 1);
                 this.check("обычные вазы, записанные по-разному, — одна строка списка (всего строк ваз 2)",
                         rows.keySet().stream().filter(key -> key.startsWith("decorated_pot")).count() == 2, show(rows));
+
+                // Только до 26.3: ключи вазы с черепком — те же, что писали версии до 1.0.48 (сторона без черепка «-»),
+                // иначе прежние записи складов, замены и отключения с такой вазой перестали бы находиться
+                ItemStack sherdPot = new ItemStack(Items.DECORATED_POT);
+                sherdPot.set(DataComponents.POT_DECORATIONS, new net.minecraft.world.level.block.entity.PotDecorations(
+                        Items.ANGLER_POTTERY_SHERD, Items.BRICK, Items.BRICK, Items.BRICK));
+                String oldData = "d:minecraft:angler_pottery_sherd;d:-;d:-;d:-;";
+                String oldId = "minecraft:decorated_pot#" + Integer.toHexString(oldData.hashCode()) + "." + oldData.length();
+                String id = com.aell.layerlist.core.DataItems.dataId(sherdPot);
+                this.check("ключ записи склада у вазы с черепком — как до 1.0.48", oldId.equals(id), id + " / ждали " + oldId);
+                String itemKey = com.aell.layerlist.schematics.materials.ItemKeys.of(sherdPot);
+                this.check("ключ строки у вазы с черепком — как до 1.0.48",
+                        itemKey.contains("[sherds=minecraft:angler_pottery_sherd,-,-,-]"), itemKey);
+                ItemStack brickPot = new ItemStack(Items.DECORATED_POT);
+                brickPot.set(DataComponents.POT_DECORATIONS, new net.minecraft.world.level.block.entity.PotDecorations(
+                        Items.BRICK, Items.BRICK, Items.BRICK, Items.BRICK));
+                this.check("обычная ваза — без данных в ключах", com.aell.layerlist.core.DataItems.dataId(brickPot) == null
+                        && ! com.aell.layerlist.schematics.materials.ItemKeys.of(brickPot).contains("sherds"),
+                        com.aell.layerlist.core.DataItems.dataId(brickPot) + " / "
+                                + com.aell.layerlist.schematics.materials.ItemKeys.of(brickPot));
                 this.chest = 0;
             }
             case 2 ->
             {
                 // Открыть и закрыть каждый сундук — мод запоминает содержимое
-                if (mc.gui.screen() instanceof AbstractContainerScreen<?>)
+                if (mc.screen instanceof AbstractContainerScreen<?>)
                 {
                     mc.player.closeContainer();
                     ++this.chest;
@@ -818,7 +839,7 @@ public final class PotFlagTest implements CovJob
     private void shot(Minecraft mc, String name)
     {
         this.log("снимок " + name);
-        Screenshot.grab(mc, false);
+        Screenshot.grab(mc.gameDirectory, mc.getMainRenderTarget(), message -> {});
     }
 
     private void log(String text)

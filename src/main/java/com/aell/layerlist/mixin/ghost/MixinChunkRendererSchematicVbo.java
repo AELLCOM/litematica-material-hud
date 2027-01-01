@@ -17,7 +17,7 @@ import fi.dy.masa.litematica.render.schematic.ChunkRenderDispatcherBuffers;
 import fi.dy.masa.litematica.render.schematic.ChunkRendererSchematicVbo;
 import fi.dy.masa.litematica.render.schematic.FluidModelRendererSchematic;
 import fi.dy.masa.litematica.render.schematic.IBlockOutputSchematic;
-import fi.dy.masa.malilib.util.position.LayerRange;
+import fi.dy.masa.malilib.util.LayerRange;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.minecraft.client.renderer.chunk.VisGraph;
@@ -128,7 +128,7 @@ public abstract class MixinChunkRendererSchematicVbo
     // собирает — а опора в нём может лежать
     @ModifyExpressionValue(method = "rebuildChunk",
             at = @At(value = "INVOKE",
-                    target = "Lfi/dy/masa/malilib/util/position/LayerRange;intersectsBox(IIIIII)Z"),
+                    target = "Lfi/dy/masa/malilib/util/LayerRange;intersectsBox(IIIIII)Z"),
             require = 0, allow = 1)
     private boolean layerlist$chunkHoldsSupport(boolean intersects)
     {

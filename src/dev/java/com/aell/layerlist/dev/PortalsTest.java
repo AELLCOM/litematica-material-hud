@@ -190,7 +190,7 @@ public final class PortalsTest implements CovJob
                 shot(mc, "portals-off-again");
                 LayerVerifier.getInstance().stop();
                 var screen = com.aell.layerlist.config.GuiConfigs.create(null, null);
-                mc.gui.setScreen(screen);
+                mc.setScreen(screen);
                 SupportTest.moveMouse(mc, 4.0D, mc.getWindow().getGuiScaledHeight() - 4.0D);
                 search(screen, "Порталы");
                 wait = 2500L;
@@ -202,7 +202,7 @@ public final class PortalsTest implements CovJob
             }
             default ->
             {
-                mc.gui.setScreen(null);
+                mc.setScreen(null);
                 CovOut.log("[portals] итог: " + (this.failed ? "FAIL" : "OK"));
                 return true;
             }
@@ -353,7 +353,7 @@ public final class PortalsTest implements CovJob
     private static void shot(Minecraft mc, String name)
     {
         CovOut.log("[portals] снимок " + name);
-        Screenshot.grab(mc, false);
+        Screenshot.grab(mc.gameDirectory, mc.getMainRenderTarget(), message -> {});
     }
 
     private void check(String what, boolean ok, String detail)

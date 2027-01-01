@@ -185,7 +185,7 @@ public final class HaveColorTest implements CovJob
             case 3 ->
             {
                 int[] bounds = TransferButton.bounds();
-                this.check("сундук открыт, кнопка переноса есть", mc.gui.screen() != null && bounds[2] > 0,
+                this.check("сундук открыт, кнопка переноса есть", mc.screen != null && bounds[2] > 0,
                         java.util.Arrays.toString(bounds));
 
                 if (bounds[2] > 0)
@@ -204,7 +204,7 @@ public final class HaveColorTest implements CovJob
                 this.check("перенос не взял лишнего (земля и булыжник уже есть)", count(inventory, Items.DIRT) == 1
                                 && count(inventory, Items.COBBLESTONE) == 0,
                         "земля " + count(inventory, Items.DIRT) + ", булыжник " + count(inventory, Items.COBBLESTONE));
-                this.check("сундук всё ещё открыт", mc.gui.screen() != null, "");
+                this.check("сундук всё ещё открыт", mc.screen != null, "");
                 Map<String, String> colors = this.report("после переноса, сундук открыт");
                 this.expect(colors, GLASS, "зелёный", "перенесено 1 из 1");
                 this.expect(colors, CHERRY, "зелёный", "перенесено 1 из 1");
@@ -308,7 +308,7 @@ public final class HaveColorTest implements CovJob
     private static void shot(Minecraft mc, String name)
     {
         CovOut.log("[have] снимок " + name);
-        Screenshot.grab(mc, false);
+        Screenshot.grab(mc.gameDirectory, mc.getMainRenderTarget(), message -> {});
     }
 
     private static String fill(BlockPos o, int x1, int y1, int z1, int x2, int y2, int z2, String block)

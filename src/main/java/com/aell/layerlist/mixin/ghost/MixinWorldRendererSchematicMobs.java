@@ -3,7 +3,7 @@ package com.aell.layerlist.mixin.ghost;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import fi.dy.masa.litematica.render.schematic.WorldRendererSchematic;
-import fi.dy.masa.litematica.util.invoker.IEntityRendererInvoker;
+import fi.dy.masa.litematica.util.IEntityRendererInvoker;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.minecraft.client.renderer.culling.Frustum;
@@ -22,7 +22,7 @@ import org.spongepowered.asm.mixin.injection.At;
 public abstract class MixinWorldRendererSchematicMobs
 {
     @WrapOperation(method = "prepareEntities", require = 0,
-            at = @At(value = "INVOKE", target = "Lfi/dy/masa/litematica/util/invoker/IEntityRendererInvoker;"
+            at = @At(value = "INVOKE", target = "Lfi/dy/masa/litematica/util/IEntityRendererInvoker;"
                     + "litematica_shouldRender(Lnet/minecraft/world/entity/Entity;Lnet/minecraft/client/renderer/culling/Frustum;DDD)Z"))
     private boolean layerlist$hideMobs(IEntityRendererInvoker renderer, Entity entity, Frustum frustum,
             double x, double y, double z, Operation<Boolean> original)

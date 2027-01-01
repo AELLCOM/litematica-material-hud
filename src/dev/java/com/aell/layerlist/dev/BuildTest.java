@@ -145,9 +145,6 @@ public final class BuildTest implements CovJob
     /** {@code LL_BUILD_MODE=creative}: стройка в креативе — предметы берёт pick-block Litematica, инвентарь пуст. */
     private final boolean creative = "creative".equalsIgnoreCase(String.valueOf(System.getenv("LL_BUILD_MODE")).trim());
     private InvSyncTest.Lag lag;
-    /** Счёт кликов «в воздух» за стройку (опция «Не ставить блоки в воздух» — {@code LL_BUILD_NOAIR=1}). */
-    private final AirClicks airClicks = new AirClicks();
-    private boolean airTapped;
     private boolean finalRound;
 
     @Override
@@ -464,16 +461,6 @@ public final class BuildTest implements CovJob
             case HOLD ->
             {
                 BlockPos cell = this.order.get(this.index);
-
-                if (! this.airTapped)
-                {
-                    this.airTapped = true;
-                    this.airClicks.install(mc);
-                }
-
-                // Пакеты прошлого шага судим по прошлому снимку, затем снимаем клетку и её окрестность заново
-                this.airClicks.drain(mc.level, BuildTest::logAirClick);
-                this.airClicks.snapshot(mc.level, cell, 2);
                 look(mc, this.aim);
                 hold();
 
@@ -572,27 +559,13 @@ public final class BuildTest implements CovJob
                     this.frame.add(p.immutable());
                 }
             }
-            else if ((filter.isEmpty() || filter.contains(id)) && inPart(id))
+            else if (filter.isEmpty() || filter.contains(id))
             {
                 this.decor.add(p.immutable());
             }
         }
 
         return ! this.frame.isEmpty() || ! this.decor.isEmpty();
-    }
-
-    /** {@code LL_BUILD_PART=1/3} — стройка по частям: треть видов блоков за прогон, пары сундуков не разрываются. */
-    private static boolean inPart(String id)
-    {
-        String part = System.getenv("LL_BUILD_PART");
-
-        if (part == null || ! part.matches("\\d+/\\d+"))
-        {
-            return true;
-        }
-
-        String[] p = part.split("/");
-        return Math.floorMod(id.hashCode(), Integer.parseInt(p[1])) == Integer.parseInt(p[0]) - 1;
     }
 
     /** Снизу вверх (или сверху вниз), глубокие клетки (от открытой стороны дальше) первыми. */
@@ -1062,14 +1035,6 @@ public final class BuildTest implements CovJob
         }).join();
 
         CovOut.log("[build] итог (" + this.profile + (this.creative ? ", креатив" : "") + "): " + lines.get(0));
-        if (Minecraft.getInstance().level != null)
-        {
-            this.airClicks.drain(Minecraft.getInstance().level, BuildTest::logAirClick);
-        }
-
-        CovOut.log("[build] «Не ставить блоки в воздух» = " + LayerListConfigs.EP_NO_AIR_PLACE.getBooleanValue()
-                + "; кликов по блокам " + this.airClicks.clicks + ", из них по пустой клетке " + this.airClicks.air
-                + " (вне снимка окрестности " + this.airClicks.outside + ")");
 
         for (int i = 1; i < lines.size(); ++i)
         {
@@ -1164,15 +1129,6 @@ public final class BuildTest implements CovJob
         return state.toString().replace("Block{minecraft:", "").replace("}", "");
     }
 
-    /** В журнал — только клики по пустой клетке: по времени строки их можно сверить с отладкой Easy Place. */
-    private static void logAirClick(String line)
-    {
-        if (line.contains("ПУСТАЯ"))
-        {
-            CovOut.log("[build]   пакет: " + line);
-        }
-    }
-
     // ===== Профиль =====
 
     static void applyProfile(String profile)
@@ -1193,8 +1149,6 @@ public final class BuildTest implements CovJob
         values.put("easyPlaceOpenContainers", true);
         values.put("easyPlaceVanillaServer", true);
         values.put("easyPlaceNoTurn", false);
-        // LL_BUILD_NOAIR=1 — стройка с опцией «Не ставить блоки в воздух»
-        values.put("easyPlaceNoAirPlace", "1".equals(System.getenv("LL_BUILD_NOAIR")));
         values.put("easyPlacePoseAhead", false);
         values.put("easyPlaceJitter", false);
         values.put("easyPlaceDigGuard", false);
@@ -1288,7 +1242,6 @@ public final class BuildTest implements CovJob
     public void close()
     {
         release();
-        this.airClicks.remove();
 
         if (this.lag != null)
         {
@@ -1314,7 +1267,6 @@ public final class BuildTest implements CovJob
         off.put("ghostHideUnsupported", false);
         off.put("ghostSupportFromLayers", false);
         off.put("easyPlaceFixFilling", false);
-        off.put("easyPlaceNoAirPlace", false);
         set(LayerListConfigs.OPTIONS, off);
 
         try

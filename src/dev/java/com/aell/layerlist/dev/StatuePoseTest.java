@@ -397,7 +397,7 @@ public final class StatuePoseTest implements CovJob
     private static void shot(Minecraft mc, String name)
     {
         CovOut.log("[statuepose] снимок " + name);
-        Screenshot.grab(mc, false);
+        Screenshot.grab(mc.gameDirectory, mc.getMainRenderTarget(), message -> {});
     }
 
     private void check(String what, boolean ok, String detail)

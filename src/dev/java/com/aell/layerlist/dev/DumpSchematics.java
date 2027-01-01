@@ -166,10 +166,7 @@ public final class DumpSchematics implements CovJob
     private final KSources sources = new KSources(this);
     private final KPerf perf = new KPerf(this);
     private final KTrash trash = new KTrash(this);
-    private final KRename rename = new KRename(this);
     private final KDeselect deselect = new KDeselect(this);
-    /** 06.12.2026: список «Материалов» не уводит к выбранной строке при пересчёте ({@code LL_K_ONLY=scroll}). */
-    private final KScrollKeep scrollKeep = new KScrollKeep(this);
     /** 24.12.2026: исправления экрана «Схемы» по ревью ({@code LL_K_ONLY=review}). */
     private final KReview review = new KReview(this);
     private final KHotkey hotkey = new KHotkey(this);
@@ -331,11 +328,9 @@ public final class DumpSchematics implements CovJob
             this.replace.cleanup();
             this.edit.cleanup();
             this.hotkey.cleanup();
-            this.deselect.cleanup();
             this.review.cleanup();
-            this.scrollKeep.cleanup();
+            this.deselect.cleanup();
             this.trash.cleanup();
-            this.rename.cleanup();
             this.naming.cleanup();
             this.sources.cleanup();
             this.dialog.cleanup();
@@ -548,12 +543,10 @@ public final class DumpSchematics implements CovJob
         List<Step> steps = new ArrayList<>();
         steps.add(new Step("GUI 2 (корзина, выбор, клавиша)", 8_000L, this.window(1600, 900, 2)));
         steps.addAll(this.trash.steps(""));
-        steps.addAll(this.rename.steps(""));
         steps.addAll(this.deselect.steps(""));
         steps.addAll(this.hotkey.steps(""));
         steps.add(new Step("GUI 3 (корзина, выбор, клавиша)", 8_000L, this.window(1600, 900, 3)));
         steps.addAll(this.trash.steps("s3-"));
-        steps.addAll(this.rename.steps("s3-"));
         steps.addAll(this.deselect.steps("s3-"));
         steps.addAll(this.hotkey.steps("s3-"));
         steps.add(new Step("GUI 2 — после шагов «Библиотеки»", 8_000L, this.window(1600, 900, 2)));
@@ -790,6 +783,36 @@ public final class DumpSchematics implements CovJob
                     + " → " + mc.getWindow().getGuiScaledWidth() + "×" + mc.getWindow().getGuiScaledHeight());
             return true;
         };
+    }
+
+    /**
+     * Окно тура ванильного стиля: 1600×900, GUI 2. {@code LL_K_WINDOW=2000x1090x3} — другой размер и масштаб
+     * (снимки в разрешении пользователя); кривое значение — как без переменной.
+     */
+    private Action tourWindow()
+    {
+        String value = System.getenv("LL_K_WINDOW");
+
+        if (value != null)
+        {
+            String[] parts = value.trim().split("x");
+
+            try
+            {
+                if (parts.length == 3)
+                {
+                    return this.window(Integer.parseInt(parts[0]), Integer.parseInt(parts[1]), Integer.parseInt(parts[2]));
+                }
+            }
+            catch (NumberFormatException e)
+            {
+                // ниже — размер по умолчанию
+            }
+
+            CovOut.log(TAG + "LL_K_WINDOW=" + value + " не разобрать (нужно ШxВxМасштаб) — окно 1600×900, GUI 2");
+        }
+
+        return this.window(1600, 900, 2);
     }
 
     static void scale(Minecraft mc, int value)
@@ -1037,33 +1060,10 @@ public final class DumpSchematics implements CovJob
 
         List<Step> steps = new ArrayList<>();
 
-        // LL_K_ONLY=post — снимки для поста о схемах из LL_K_EXTRA: «Библиотека», «Материалы», выгрузка «Картинка»
-        if ("post".equals(System.getenv("LL_K_ONLY")))
-        {
-            steps.addAll(new KPost(this).steps(entries, this::openMaterialsTab));
-            steps.add(new Step("закрыть экран", 3_000L, m -> this.closeScreen()));
-            steps.add(new Step("снимки записаны", 10_000L, m -> this.shotsWritten()));
-            this.insertNext(steps);
-            return true;
-        }
-
         // LL_K_ONLY=lib — только шаги 0.0.27 «Библиотеки» (корзина, «Снять выбор», клавиша): быстрый прогон правки
         if ("lib".equals(System.getenv("LL_K_ONLY")))
         {
             steps.addAll(this.libSteps());
-            steps.add(new Step("закрыть экран", 3_000L, m -> this.closeScreen()));
-            steps.add(new Step("снимки записаны", 10_000L, m -> this.shotsWritten()));
-            this.insertNext(steps);
-            return true;
-        }
-
-        // LL_K_ONLY=rename — только переименование в «Библиотеке» (25.10.2026) при GUI 2 и 3
-        if ("rename".equals(System.getenv("LL_K_ONLY")))
-        {
-            steps.add(new Step("GUI 2 (переименование)", 8_000L, this.window(1600, 900, 2)));
-            steps.addAll(this.rename.steps(""));
-            steps.add(new Step("GUI 3 (переименование)", 8_000L, this.window(1600, 900, 3)));
-            steps.addAll(this.rename.steps("s3-"));
             steps.add(new Step("закрыть экран", 3_000L, m -> this.closeScreen()));
             steps.add(new Step("снимки записаны", 10_000L, m -> this.shotsWritten()));
             this.insertNext(steps);
@@ -1131,26 +1131,6 @@ public final class DumpSchematics implements CovJob
             return true;
         }
 
-        // LL_K_ONLY=scroll — прокрутка «Материалов» не возвращается к выбранной строке при пересчёте (06.12.2026)
-        if ("scroll".equals(System.getenv("LL_K_ONLY")))
-        {
-            steps.addAll(this.scrollKeep.steps());
-            steps.add(new Step("закрыть экран", 3_000L, m -> this.closeScreen()));
-            steps.add(new Step("снимки записаны", 10_000L, m -> this.shotsWritten()));
-            this.insertNext(steps);
-            return true;
-        }
-
-        // LL_K_ONLY=review — исправления экрана «Схемы» по ревью 24.12.2026: двойной щелчок, клавиши, таблица, слои
-        if ("review".equals(System.getenv("LL_K_ONLY")))
-        {
-            steps.addAll(this.review.steps());
-            steps.add(new Step("закрыть экран", 3_000L, m -> this.closeScreen()));
-            steps.add(new Step("снимки записаны", 10_000L, m -> this.shotsWritten()));
-            this.insertNext(steps);
-            return true;
-        }
-
         // LL_K_ONLY=menu — только кнопка «Material HUD» в главном меню Litematica при GUI 2 и 3 (с чужой кнопкой)
         if ("menu".equals(System.getenv("LL_K_ONLY")))
         {
@@ -1168,9 +1148,19 @@ public final class DumpSchematics implements CovJob
         // LL_K_ONLY=vanilla — тур ванильного стиля: каждое окно мода в двух стилях, снимки vanilla-<окно>-aell/-vanilla
         if ("vanilla".equals(System.getenv("LL_K_ONLY")))
         {
-            steps.add(new Step("GUI 2 (тур ванильного стиля)", 8_000L, this.window(1600, 900, 2)));
+            steps.add(new Step("окно тура ванильного стиля", 8_000L, this.tourWindow()));
             steps.addAll(this.vanillaTour.steps(""));
             steps.add(new Step("GUI 2 — после тура", 8_000L, this.window(1600, 900, 2)));
+            steps.add(new Step("закрыть экран", 3_000L, m -> this.closeScreen()));
+            steps.add(new Step("снимки записаны", 10_000L, m -> this.shotsWritten()));
+            this.insertNext(steps);
+            return true;
+        }
+
+        // LL_K_ONLY=review — исправления экрана «Схемы» по ревью 24.12.2026: двойной щелчок, клавиши, таблица, слои
+        if ("review".equals(System.getenv("LL_K_ONLY")))
+        {
+            steps.addAll(this.review.steps());
             steps.add(new Step("закрыть экран", 3_000L, m -> this.closeScreen()));
             steps.add(new Step("снимки записаны", 10_000L, m -> this.shotsWritten()));
             this.insertNext(steps);
@@ -1853,8 +1843,8 @@ public final class DumpSchematics implements CovJob
     /** Правила, которые видно только на своём образце: узор флага, лиана на двух гранях, стойка. */
     private void generatedRowChecks(List<MaterialRow> ours)
     {
-        long bannerRows = ours.stream().filter(r -> r.stack().is(Items.BANNER.pick(DyeColor.WHITE))).count();
-        long bannerTotal = ours.stream().filter(r -> r.stack().is(Items.BANNER.pick(DyeColor.WHITE))).mapToLong(MaterialRow::total).sum();
+        long bannerRows = ours.stream().filter(r -> r.stack().is(Items.WHITE_BANNER)).count();
+        long bannerTotal = ours.stream().filter(r -> r.stack().is(Items.WHITE_BANNER)).mapToLong(MaterialRow::total).sum();
         long vine = ours.stream().filter(r -> r.stack().is(Items.VINE)).mapToLong(MaterialRow::total).sum();
         MaterialRow stand = ours.stream().filter(r -> r.stack().is(Items.ARMOR_STAND)).findFirst().orElse(null);
 
@@ -2270,7 +2260,7 @@ public final class DumpSchematics implements CovJob
         }
 
         List<Item> set = List.of(Items.STONE, Items.GRASS_BLOCK, Items.OAK_STAIRS, Items.OAK_SLAB, Items.GLASS, Items.OAK_LEAVES,
-                Items.TORCH, Items.POTION, Items.LEATHER_CHESTPLATE, Items.BANNER.pick(DyeColor.WHITE), Items.CHEST, Items.SHULKER_BOX,
+                Items.TORCH, Items.POTION, Items.LEATHER_CHESTPLATE, Items.WHITE_BANNER, Items.CHEST, Items.SHULKER_BOX,
                 Items.PLAYER_HEAD);
 
         // Иконки рисует игра в кадре GUI: заказ, потом ждём, пока придут все (шаг повторяется)
@@ -2402,7 +2392,7 @@ public final class DumpSchematics implements CovJob
         String file = String.format(Locale.ROOT, "k-%02d-%s.png", ++this.shotNo, name);
         Path path = this.shots.resolve(file);
 
-        Screenshot.takeScreenshot(mc.gameRenderer.mainRenderTarget(), image ->
+        Screenshot.takeScreenshot(mc.getMainRenderTarget(), image ->
         {
             try (NativeImage owned = image)
             {

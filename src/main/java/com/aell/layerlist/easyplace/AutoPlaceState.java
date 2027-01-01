@@ -328,7 +328,6 @@ public final class AutoPlaceState
             SoilDig.clear();
             IceWater.clear();
             PoseAhead.forget();
-            ToolTables.clear();
             InventorySync.clear();
             FollowUp.clear();
             DeferredPlace.clear();

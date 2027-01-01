@@ -9,7 +9,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.util.Util;
 import net.minecraft.world.entity.EntitySpawnReason;
-import net.minecraft.world.entity.EntityTypes;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
@@ -65,7 +65,7 @@ public final class MobPreview implements Model.Preview
         {
             try
             {
-                this.mob = EntityTypes.CHICKEN.create(mc.level, EntitySpawnReason.LOAD);
+                this.mob = EntityType.CHICKEN.create(mc.level, EntitySpawnReason.LOAD);
 
                 // Модель спрашивает номер сущности (зерно для предметов в руке); в мир курица не попадает
                 if (this.mob != null)

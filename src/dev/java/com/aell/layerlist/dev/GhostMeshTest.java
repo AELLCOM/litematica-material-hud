@@ -293,7 +293,7 @@ public final class GhostMeshTest implements CovJob
             }
             case SHOT_NEW ->
             {
-                Screenshot.grab(mc.gameDirectory, "ghostmesh-new.png", mc.gameRenderer.mainRenderTarget(), 1, c -> { });
+                Screenshot.grab(mc.gameDirectory, "ghostmesh-new.png", mc.getMainRenderTarget(), 1, c -> { });
                 this.stage = Stage.SHOT_OLD;
                 this.nextAt = now + 800L;
                 LayerListConfigs.GHOST_BACKGROUND.setBooleanValue(false);
@@ -303,7 +303,7 @@ public final class GhostMeshTest implements CovJob
             {
                 if (this.settled(now, 700L))
                 {
-                    Screenshot.grab(mc.gameDirectory, "ghostmesh-old.png", mc.gameRenderer.mainRenderTarget(), 1, c -> { });
+                    Screenshot.grab(mc.gameDirectory, "ghostmesh-old.png", mc.getMainRenderTarget(), 1, c -> { });
                     this.stage = Stage.COMPARE;
                     this.nextAt = now + 800L;
                 }
@@ -337,7 +337,7 @@ public final class GhostMeshTest implements CovJob
             }
             case FINAL_NEW ->
             {
-                Screenshot.grab(mc.gameDirectory, "ghostmesh-stress-new.png", mc.gameRenderer.mainRenderTarget(), 1, c -> { });
+                Screenshot.grab(mc.gameDirectory, "ghostmesh-stress-new.png", mc.getMainRenderTarget(), 1, c -> { });
                 this.check("после нагрузки фон работает", GhostMeshes.on(), "");
                 LayerListConfigs.GHOST_BACKGROUND.setBooleanValue(false);
                 this.nextAt = now + 800L;
@@ -348,7 +348,7 @@ public final class GhostMeshTest implements CovJob
             {
                 if (this.settled(now, 1500L))
                 {
-                    Screenshot.grab(mc.gameDirectory, "ghostmesh-stress-old.png", mc.gameRenderer.mainRenderTarget(), 1, c -> { });
+                    Screenshot.grab(mc.gameDirectory, "ghostmesh-stress-old.png", mc.getMainRenderTarget(), 1, c -> { });
                     this.compare();
                     this.lists();
                     this.stage = Stage.VIEW;
@@ -373,7 +373,7 @@ public final class GhostMeshTest implements CovJob
                 {
                     this.columnsOn = this.columns().size();
                     this.statesOn = this.states().size();
-                    Screenshot.grab(mc.gameDirectory, "ghostcull-" + this.view + "-on.png", mc.gameRenderer.mainRenderTarget(), 1, c -> { });
+                    Screenshot.grab(mc.gameDirectory, "ghostcull-" + this.view + "-on.png", mc.getMainRenderTarget(), 1, c -> { });
                     LayerListConfigs.GHOST_FAST_FRAME.setBooleanValue(false);
                     // Видимые столбцы Litematica пересчитывает, только когда камера двигается
                     field(WorldRendererSchematic.class, "needsUpdate").setBoolean(this.renderer(), true);
@@ -388,7 +388,7 @@ public final class GhostMeshTest implements CovJob
                 {
                     int columns = this.columns().size();
                     int states = this.states().size();
-                    Screenshot.grab(mc.gameDirectory, "ghostcull-" + this.view + "-off.png", mc.gameRenderer.mainRenderTarget(), 1, c -> { });
+                    Screenshot.grab(mc.gameDirectory, "ghostcull-" + this.view + "-off.png", mc.getMainRenderTarget(), 1, c -> { });
                     this.columnsSaved += columns - this.columnsOn;
                     this.check("вид " + this.view + ": лишнего не рисуем", this.columnsOn <= columns && this.statesOn <= states,
                             "взгляд с " + mc.player.blockPosition().toShortString() + ", столбцов " + columns + " → " + this.columnsOn + ", блоков с сущностями " + states + " → " + this.statesOn);
@@ -404,7 +404,7 @@ public final class GhostMeshTest implements CovJob
             {
                 if (framesSeen - this.framesAt >= 4 && this.settled(now, 700L))
                 {
-                    Screenshot.grab(mc.gameDirectory, "ghostcull-" + this.view + "-again.png", mc.gameRenderer.mainRenderTarget(), 1, c -> { });
+                    Screenshot.grab(mc.gameDirectory, "ghostcull-" + this.view + "-again.png", mc.getMainRenderTarget(), 1, c -> { });
                     this.stage = ++this.view < VIEWS.length ? Stage.VIEW : Stage.DONE;
                     this.nextAt = now + 700L;
                 }

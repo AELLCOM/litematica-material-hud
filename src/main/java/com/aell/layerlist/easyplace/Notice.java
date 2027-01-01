@@ -51,6 +51,6 @@ public final class Notice
             return;
         }
 
-        Minecraft.getInstance().gui.hud.setOverlayMessage(Component.translatable(key).withColor(0xE0902E), false);
+        Minecraft.getInstance().gui.setOverlayMessage(Component.translatable(key).withColor(0xE0902E), false);
     }
 }

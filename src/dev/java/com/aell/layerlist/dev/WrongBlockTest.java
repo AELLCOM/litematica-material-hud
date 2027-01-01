@@ -17,7 +17,7 @@ import fi.dy.masa.litematica.schematic.placement.SchematicPlacement;
 import fi.dy.masa.litematica.selection.AreaSelection;
 import fi.dy.masa.litematica.selection.Box;
 import fi.dy.masa.malilib.util.LayerMode;
-import fi.dy.masa.malilib.util.position.LayerRange;
+import fi.dy.masa.malilib.util.LayerRange;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -394,7 +394,7 @@ public final class WrongBlockTest implements CovJob
         if (phase == 0 && this.mode <= 1)
         {
             CovOut.log(T + "снимок: " + current.name());
-            Screenshot.grab(mc, false);
+            Screenshot.grab(mc.gameDirectory, mc.getMainRenderTarget(), message -> {});
         }
 
         if (this.mode + 1 < MODES.size())

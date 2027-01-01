@@ -27,7 +27,7 @@ import fi.dy.masa.litematica.schematic.placement.SchematicPlacement;
 import fi.dy.masa.litematica.selection.AreaSelection;
 import fi.dy.masa.litematica.selection.Box;
 import fi.dy.masa.malilib.util.LayerMode;
-import fi.dy.masa.malilib.util.position.LayerRange;
+import fi.dy.masa.malilib.util.LayerRange;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -200,7 +200,7 @@ public final class PartyTest implements CovJob
                 }
 
                 Object pane = this.materials(mc);
-                this.check("экран «Схемы» открыт", this.gui(mc) != null, String.valueOf(mc.gui.screen()));
+                this.check("экран «Схемы» открыт", this.gui(mc) != null, String.valueOf(mc.screen));
                 this.totals(pane, "таблица до Party — весь список", 200, 130, 64, 5, 1);
                 Button party = KTrash.field(pane, "partyButton");
                 this.check("кнопка Party есть и включена", party != null && party.enabled() && party.w() > 0, "");
@@ -337,7 +337,7 @@ public final class PartyTest implements CovJob
                 // Отправленное приглашение — в истории чата: стрелка вверх его вернёт
                 Party shared = Parties.all().stream().filter(Party::own).findFirst().orElse(null);
                 this.sentInvite = shared == null ? null : PartyChat.message(shared);
-                var recent = mc.gui.hud.getChat().getRecentChat();
+                var recent = mc.gui.getChat().getRecentChat();
                 String last = recent.isEmpty() ? "" : recent.getLast();
                 this.check("отправленное приглашение — последнее в истории чата", this.sentInvite != null
                         && this.sentInvite.equals(last), last);
@@ -356,7 +356,7 @@ public final class PartyTest implements CovJob
                             || clipboard.equals(this.sentInvite), clipboard);
                     int copies = 0;
 
-                    for (String sent : mc.gui.hud.getChat().getRecentChat())
+                    for (String sent : mc.gui.getChat().getRecentChat())
                     {
                         copies += sent.equals(this.sentInvite) ? 1 : 0;
                     }
@@ -419,7 +419,7 @@ public final class PartyTest implements CovJob
             case 12 ->
             {
                 shot(mc, "party-4-таблица-доля");
-                mc.gui.setScreen(null);
+                mc.setScreen(null);
                 LayerCountManager.getInstance().markDirty();
                 wait = 3500L;
             }
@@ -448,7 +448,7 @@ public final class PartyTest implements CovJob
                         I18nText.get(KEY + "chat.plain"));
                 CovOut.log(TAG + "сообщение ведущего как оно идёт по сети: " + message);
                 this.check("сообщение влезает в чат", message != null && message.length() <= PartyCode.CHAT_MAX, "");
-                mc.gui.chatListener().handleSystemMessage(Component.literal("[G] " + HOST + ": " + message), false);
+                mc.getChatListener().handleSystemMessage(Component.literal("[G] " + HOST + ": " + message), false);
                 wait = 700L;
             }
             case 15 ->
@@ -471,7 +471,7 @@ public final class PartyTest implements CovJob
                             && run.command().startsWith("/mhudparty join mhud-party:1:host01:"), String.valueOf(link.getClickEvent()));
                 }
 
-                mc.gui.openChatScreen(ChatComponent.ChatMethod.MESSAGE);
+                mc.openChatScreen(ChatComponent.ChatMethod.MESSAGE);
                 wait = 900L;
             }
             case 16 ->
@@ -488,8 +488,8 @@ public final class PartyTest implements CovJob
 
                 if (this.arrowStep == 1)
                 {
-                    net.minecraft.client.gui.components.EditBox input = mc.gui.screen() == null ? null
-                            : KTrash.field(mc.gui.screen(), "input");
+                    net.minecraft.client.gui.components.EditBox input = mc.screen == null ? null
+                            : KTrash.field(mc.screen, "input");
                     String typed = input == null ? "" : input.getValue();
                     this.check("стрелка вверх в чате возвращает приглашение", typed.equals(this.sentInvite), typed);
                     shot(mc, "party-6а-стрелка-вверх");
@@ -531,7 +531,7 @@ public final class PartyTest implements CovJob
 
                     if (link != null && link.getClickEvent() instanceof ClickEvent.RunCommand run && mc.getConnection() != null)
                     {
-                        mc.getConnection().sendUnattendedCommand(run.command().substring(1), mc.gui.screen());
+                        mc.getConnection().sendUnattendedCommand(run.command().substring(1), mc.screen);
                     }
 
                     joined = Parties.byId("host01");
@@ -542,9 +542,9 @@ public final class PartyTest implements CovJob
                 String answer = I18nText.get(KEY + "chat.answer.new", NAME, 2, 2);
                 this.check("в чате ответ «" + answer + "»", this.line(mc, answer) != null, this.newest(mc));
 
-                if (mc.gui.screen() instanceof ChatScreen)
+                if (mc.screen instanceof ChatScreen)
                 {
-                    mc.gui.setScreen(null);
+                    mc.setScreen(null);
                 }
 
                 wait = 3500L;
@@ -635,7 +635,7 @@ public final class PartyTest implements CovJob
                 // Приглашение без своего ника и от более новой версии мода
                 String foreign = PartyCode.message(new PartyCode.Invite("other1", this.fingerprint, List.of(HOST, FRIEND), NAME),
                         I18nText.get(KEY + "chat.plain"));
-                mc.gui.chatListener().handleSystemMessage(Component.literal("<" + HOST + "> " + foreign), false);
+                mc.getChatListener().handleSystemMessage(Component.literal("<" + HOST + "> " + foreign), false);
                 wait = 600L;
             }
             case 23 ->
@@ -644,7 +644,7 @@ public final class PartyTest implements CovJob
                 String line = message == null ? "" : message.getString();
                 this.check("чужое приглашение без своего ника: «" + tc("not_listed") + "», ссылки нет",
                         line.contains(tc("not_listed")) && this.link(message) == null && ! line.contains("mhud-party:"), line);
-                mc.gui.chatListener().handleSystemMessage(Component.literal("<" + HOST + "> [Material HUD] hi mhud-party:7:zz"),
+                mc.getChatListener().handleSystemMessage(Component.literal("<" + HOST + "> [Material HUD] hi mhud-party:7:zz"),
                         false);
                 wait = 600L;
             }
@@ -654,7 +654,7 @@ public final class PartyTest implements CovJob
                 String line = message == null ? "" : message.getString();
                 this.check("приглашение от новой версии: просьба обновить мод, ссылки нет",
                         line.equals("<" + HOST + "> " + tc("newer")) && this.link(message) == null, line);
-                mc.gui.chatListener().handleSystemMessage(Component.literal("<" + HOST + "> просто mhud-party:1:сломан"), false);
+                mc.getChatListener().handleSystemMessage(Component.literal("<" + HOST + "> просто mhud-party:1:сломан"), false);
                 wait = 600L;
             }
             // ===== Другой список схемы =====
@@ -816,7 +816,7 @@ public final class PartyTest implements CovJob
             case 35 ->
             {
                 // Своя Party на двоих: доля #1 — камень 128, доски 66, светокамень 5; #2 — камень 72, доски 64, стекло 64, маяк 1
-                mc.gui.setScreen(null);
+                mc.setScreen(null);
                 Parties.put(new Party("fixed1", NAME, List.of(self, FRIEND), this.fingerprint, true, Party.VIEW_MINE,
                         "", "", Util.getMillis()));
                 server.execute(() -> {
@@ -890,7 +890,7 @@ public final class PartyTest implements CovJob
             }
             default ->
             {
-                mc.gui.setScreen(null);
+                mc.setScreen(null);
                 CovOut.log(TAG + "итог: " + (this.failed ? "FAIL" : "OK"));
                 return true;
             }
@@ -1022,7 +1022,7 @@ public final class PartyTest implements CovJob
 
     private List<GuiMessage> chat(Minecraft mc)
     {
-        List<GuiMessage> all = KTrash.field(mc.gui.hud.getChat(), "allMessages");
+        List<GuiMessage> all = KTrash.field(mc.gui.getChat(), "allMessages");
 
         return all == null ? List.of() : all;
     }
@@ -1095,7 +1095,7 @@ public final class PartyTest implements CovJob
      */
     private double @Nullable [] linkOnScreen(Minecraft mc)
     {
-        List<GuiMessage.Line> lines = KTrash.field(mc.gui.hud.getChat(), "trimmedMessages");
+        List<GuiMessage.Line> lines = KTrash.field(mc.gui.getChat(), "trimmedMessages");
 
         if (lines == null)
         {
@@ -1132,7 +1132,7 @@ public final class PartyTest implements CovJob
 
     private @Nullable GuiSchematics gui(Minecraft mc)
     {
-        return mc.gui.screen() instanceof GuiSchematics gui ? gui : null;
+        return mc.screen instanceof GuiSchematics gui ? gui : null;
     }
 
     private @Nullable Object materials(Minecraft mc)
@@ -1300,14 +1300,14 @@ public final class PartyTest implements CovJob
     private static void arrow(Minecraft mc, int key, int code)
     {
         net.minecraft.client.input.KeyEvent event = new net.minecraft.client.input.KeyEvent(key, code, 0);
-        mc.keyboardHandler.keyPress(mc.getWindow().handle(), com.mojang.blaze3d.platform.InputConstants.PRESS, event);
-        mc.keyboardHandler.keyPress(mc.getWindow().handle(), com.mojang.blaze3d.platform.InputConstants.RELEASE, event);
+        DevInput.keyPress(mc.keyboardHandler, mc.getWindow().handle(), com.mojang.blaze3d.platform.InputConstants.PRESS, event);
+        DevInput.keyPress(mc.keyboardHandler, mc.getWindow().handle(), com.mojang.blaze3d.platform.InputConstants.RELEASE, event);
     }
 
     private static void shot(Minecraft mc, String name)
     {
         CovOut.log(TAG + "снимок " + name);
-        Screenshot.grab(mc, false);
+        Screenshot.grab(mc.gameDirectory, mc.getMainRenderTarget(), message -> {});
     }
 
     private static String fill(BlockPos o, int x1, int y1, int z1, int x2, int y2, int z2, String block)

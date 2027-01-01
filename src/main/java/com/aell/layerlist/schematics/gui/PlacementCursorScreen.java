@@ -85,7 +85,7 @@ public final class PlacementCursorScreen extends GuiBase
     private void toGame()
     {
         this.card.commitAll();
-        this.mc.gui.setScreen(null);
+        this.mc.setScreen(null);
     }
 
     /** Esc: редактор целиком — тот же экземпляр, со всем сеансом. */
@@ -168,8 +168,9 @@ public final class PlacementCursorScreen extends GuiBase
     @Override
     public void removed()
     {
+        // Ваниль при смене экрана ввод текста уже выключила; фокус полей снимаем сами
         // Любой выход сохраняет набранное: экран сняли мимо кнопок (чужой экран, смерть) — число из поля
-        // применяем, как при уходе в игру. Ваниль ввод текста уже выключила; фокус полей снимаем сами
+        // применяем, как при уходе в игру
         this.card.commitAll();
         this.card.blur();
         super.removed();

@@ -24,7 +24,7 @@ public abstract class MixinTopViewClouds
     {
         if (TopViewCamera.hideClouds())
         {
-            ((GameRenderer) (Object) this).gameRenderState().optionsRenderState.cloudStatus = CloudStatus.OFF;
+            ((GameRenderer) (Object) this).getGameRenderState().optionsRenderState.cloudStatus = CloudStatus.OFF;
         }
     }
 }

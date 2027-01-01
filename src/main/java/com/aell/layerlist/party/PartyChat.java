@@ -73,7 +73,7 @@ public final class PartyChat
                 return true;
             }
 
-            Minecraft.getInstance().gui.hud.getChat().addClientSystemMessage(shown);
+            Minecraft.getInstance().gui.getChat().addClientSystemMessage(shown);
             return false;
         });
 
@@ -152,7 +152,7 @@ public final class PartyChat
      */
     private static void remember(String message)
     {
-        Minecraft.getInstance().gui.hud.getChat().addRecentChat(message);
+        Minecraft.getInstance().gui.getChat().addRecentChat(message);
     }
 
     public static PartyCode.Invite invite(Party party)
@@ -338,7 +338,7 @@ public final class PartyChat
 
         checkId = null;
         String name = party.name().isBlank() ? I18n.get(KEY + "unnamed") : party.name();
-        mc.gui.hud.getChat().addClientSystemMessage(
+        mc.gui.getChat().addClientSystemMessage(
                 Component.literal(I18n.get(KEY + "no_schematic", name)).withStyle(ChatFormatting.YELLOW));
     }
 

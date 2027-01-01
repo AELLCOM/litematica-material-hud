@@ -1,7 +1,7 @@
 package com.aell.layerlist.mixin.ghost;
 
-import com.mojang.renderpearl.api.buffers.GpuBuffer;
-import com.mojang.renderpearl.api.pipeline.IndexType;
+import com.mojang.blaze3d.buffers.GpuBuffer;
+import com.mojang.blaze3d.vertex.VertexFormat;
 import fi.dy.masa.litematica.render.schematic.ChunkRenderGpuBuffers;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
@@ -24,5 +24,5 @@ public interface IMixinChunkRenderGpuBuffers
     int layerlist$count();
 
     @Invoker("getIndexType")
-    IndexType layerlist$type();
+    VertexFormat.IndexType layerlist$type();
 }

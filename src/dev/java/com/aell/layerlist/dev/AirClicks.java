@@ -154,7 +154,7 @@ final class AirClicks extends ChannelOutboundHandlerAdapter
     {
         if (msg instanceof ServerboundUseItemOnPacket packet)
         {
-            this.seen.add(packet.hitResult());
+            this.seen.add(packet.getHitResult());
         }
 
         super.write(ctx, msg, promise);

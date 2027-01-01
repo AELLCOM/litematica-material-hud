@@ -60,7 +60,7 @@ public final class PreviewModule
 
         PictureInPictureRendererRegistry.register(context ->
         {
-            PreviewPipRenderer renderer = new PreviewPipRenderer();
+            PreviewPipRenderer renderer = new PreviewPipRenderer(context.bufferSource());
             RENDERERS.add(renderer);
 
             return renderer;

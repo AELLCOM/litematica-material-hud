@@ -268,7 +268,7 @@ public final class ExportStockTest implements CovJob
             {
                 this.check("…и после возврата на вкладку остаётся", this.label(this.materials(mc)).contains(TOWER),
                         this.label(this.materials(mc)));
-                mc.gui.setScreen(null);
+                mc.setScreen(null);
                 // Выключенное размещение — выбранное в Litematica: раньше кнопка «Схема» брала его
                 DataManager.getSchematicPlacementManager().setSelectedSchematicPlacement(this.tower);
                 GuiSchematics.openPlacements(null);
@@ -349,7 +349,7 @@ public final class ExportStockTest implements CovJob
             }
             default ->
             {
-                mc.gui.setScreen(null);
+                mc.setScreen(null);
                 CovOut.log(TAG + "итог: " + (this.failed ? "FAIL" : "OK"));
                 return true;
             }
@@ -472,7 +472,7 @@ public final class ExportStockTest implements CovJob
 
     private @Nullable GuiSchematics gui(Minecraft mc)
     {
-        return mc.gui.screen() instanceof GuiSchematics gui ? gui : null;
+        return mc.screen instanceof GuiSchematics gui ? gui : null;
     }
 
     private @Nullable Object materials(Minecraft mc)
@@ -580,7 +580,7 @@ public final class ExportStockTest implements CovJob
     private static void shot(Minecraft mc, String name)
     {
         CovOut.log(TAG + "снимок " + name);
-        Screenshot.grab(mc, false);
+        Screenshot.grab(mc.gameDirectory, mc.getMainRenderTarget(), message -> {});
     }
 
     private static String fill(BlockPos o, int x1, int y1, int z1, int x2, int y2, int z2, String block)

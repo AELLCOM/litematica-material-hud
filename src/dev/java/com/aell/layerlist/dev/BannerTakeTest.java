@@ -180,7 +180,7 @@ public final class BannerTakeTest implements CovJob
                 }
 
                 CovOut.log("[btake] круг " + this.round + ": снимок");
-                Screenshot.grab(mc, false);
+                Screenshot.grab(mc.gameDirectory, mc.getMainRenderTarget(), message -> {});
                 wait = 700L;
             }
             case 4 ->
@@ -205,7 +205,7 @@ public final class BannerTakeTest implements CovJob
 
                 this.check("круг " + this.round + ": чужой узор (полоса) не взят", b == 0, got);
 
-                if (mc.gui.screen() instanceof AbstractContainerScreen<?>)
+                if (mc.screen instanceof AbstractContainerScreen<?>)
                 {
                     mc.player.closeContainer();
                 }
